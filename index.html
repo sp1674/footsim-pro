@@ -1855,6 +1855,39 @@ try{
  console.warn("Gestion V0.5.1",e);
 }
 
+try{
+ const training=JSON.parse(
+  localStorage.getItem("footsim-training-v06")
+ );
+
+ if(training&&
+ training.club===career.club&&
+ training.season===career.season){
+
+  const cohesion=Math.max(0,Math.min(100,
+   Number(training.cohesion??50)));
+
+  const tactical=Math.max(0,Math.min(100,
+   Number(training.tactical??50)));
+
+  const bonus=(cohesion-50)*0.08+
+   (tactical-50)*0.08;
+
+  if(Number.isFinite(bonus)){
+   if(g.home===career.club){
+    h=Math.max(30,Math.min(99,h+bonus));
+   }
+
+   if(g.away===career.club){
+    a=Math.max(30,Math.min(99,a+bonus));
+   }
+  }
+ }
+}catch(e){
+ console.warn("Entrainement V0.6.1",e);
+}
+
+
  let lh=1.45*Math.exp((h-a)/45);
  let la=1.15*Math.exp((a-h)/45);
 
