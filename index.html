@@ -1372,5 +1372,673 @@ updateStats();
 renderLive();
 }
 </script>
+  
+<script>
+/* FOOTSIM PRO - MODE CARRIERE V0.4 */
+(function () {
+"use strict";
+
+const KEY = "footsim-career-v04";
+const clubs = teams.map((t,i) => ({
+ id:i,
+ name:t.name,
+ rating:Number(t.rating)||75,
+ country:t.country
+}));
+
+let career = null;
+let busy = false;
+
+try {
+ career = JSON.parse(localStorage.getItem(KEY));
+} catch(e) {}
+
+const style = document.createElement("style");
+style.textContent = `
+#fsCareer {
+ position:fixed;
+ inset:0;
+ z-index:9999;
+ background:#090e16;
+ color:#f1f5f9;
+ overflow-y:auto;
+ padding:20px 16px 100px;
+ font-family:Arial,sans-serif;
+}
+#fsCareer * {box-sizing:border-box}
+#fsCareer h1 {font-size:25px;margin:12px 0}
+#fsCareer h2 {font-size:19px;margin:18px 0 12px}
+#fsCareer p {line-height:1.5}
+.fc-card {
+ background:#141e2c;
+ border:1px solid #263448;
+ border-radius:15px;
+ padding:16px;
+ margin:12px 0;
+}
+.fc-green {color:#22c55e}
+.fc-muted {color:#94a3b8;font-size:12px}
+.fc-grid {
+ display:grid;
+ grid-template-columns:repeat(3,1fr);
+ gap:8px;
+}
+.fc-stat {
+ background:#141e2c;
+ border-radius:12px;
+ padding:14px 5px;
+ text-align:center;
+}
+.fc-stat strong {
+ display:block;
+ font-size:23px;
+ color:#22c55e;
+}
+#fsCareer button {
+ background:#22c55e;
+ color:#07150c;
+ border:0;
+ border-radius:10px;
+ padding:13px;
+ font-size:14px;
+ font-weight:bold;
+ margin:5px 0;
+ cursor:pointer;
+}
+#fsCareer button:disabled {opacity:.5}
+#fsCareer select {
+ width:100%;
+ padding:13px;
+ margin:8px 0;
+ background:#1e293b;
+ color:white;
+ border:1px solid #334155;
+ border-radius:9px;
+ font-size:16px;
+}
+.fc-full {width:100%}
+.fc-tabs {
+ display:flex;
+ gap:6px;
+ overflow-x:auto;
+ margin:15px 0;
+}
+#fsCareer .fc-tabs button {
+ background:#1e293b;
+ color:white;
+ white-space:nowrap;
+}
+#fsCareer table {
+ width:100%;
+ border-collapse:collapse;
+ font-size:12px;
+}
+#fsCareer th,#fsCareer td {
+ padding:11px 3px;
+ border-bottom:1px solid #263448;
+ text-align:center;
+}
+#fsCareer td:nth-child(2) {
+ text-align:left;
+}
+.fc-mine {
+ background:#123525;
+ color:#4ade80;
+ font-weight:bold;
+}
+.fc-score {
+ font-size:32px;
+ font-weight:bold;
+ text-align:center;
+ padding:15px 0;
+}
+#fcLaunch {
+ position:fixed;
+ right:14px;
+ bottom:85px;
+ z-index:900;
+ background:#22c55e;
+ color:#07150c;
+ border:none;
+ border-radius:30px;
+ padding:13px 20px;
+ font-weight:bold;
+ box-shadow:0 4px 20px #0006;
+}
+`;
+document.head.appendChild(style);
+
+const launch = document.createElement("button");
+launch.id = "fcLaunch";
+launch.textContent = "🏆 Carriere";
+document.body.appendChild(launch);
+
+const panel = document.createElement("section");
+panel.id = "fsCareer";
+panel.hidden = true;
+document.body.appendChild(panel);
+
+function save(){
+ try {
+  localStorage.setItem(KEY,JSON.stringify(career));
+ } catch(e) {
+  alert("La sauvegarde locale a echoue.");
+ }
+}
+
+function club(id){
+ return clubs.find(c=>c.id===id);
+}
+
+function name(id){
+ return club(id)?.name || "Club";
+}
+
+function esc(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+  "&":"&amp;",
+  "<":"&lt;",
+  ">":"&gt;",
+  '"':"&quot;",
+  "'":"&#39;"
+ }[c]));
+}
+
+function header(title){
+ return `
+ <div style="display:flex;justify-content:space-between;align-items:center">
+ <b class="fc-green">FOOTSIM PRO</b>
+ <button data-act="close">Fermer</button>
+ </div>
+ <div class="fc-muted">ALPHA 0.4 - MODE CARRIERE</div>
+ <h1>${title}</h1>`;
+}
+
+function schedule(ids){
+ let a = ids.slice();
+ if(a.length%2) a.push(null);
+ let rounds=[];
+ for(let r=0;r<a.length-1;r++){
+  let games=[];
+  for(let i=0;i<a.length/2;i++){
+   let h=a[i],v=a[a.length-1-i];
+   if(h!==null && v!==null){
+    games.push(r%2 ?
+     {home:v,away:h} :
+     {home:h,away:v});
+   }
+  }
+  rounds.push(games);
+  a.splice(1,0,a.pop());
+ }
+ return rounds.concat(rounds.map(round=>
+  round.map(g=>({home:g.away,away:g.home}))
+ ));
+}
+
+function createCareer(id,season=2026,formation="4-3-3",tactic="Equilibree"){
+ const selected=club(id);
+ let league=clubs.filter(c=>
+  c.country===selected.country
+ );
+ if(league.length<4){
+  league=[selected,...clubs.filter(c=>
+   c.id!==id
+  )].slice(0,10);
+ }
+ let ids=league.map(c=>c.id);
+ career={
+  club:id,
+  season:season,
+  round:0,
+  formation:formation,
+  tactic:tactic,
+  league:ids,
+  fixtures:schedule(ids),
+  results:[],
+  table:ids.map(i=>({
+   id:i,j:0,v:0,n:0,d:0,
+   bp:0,bc:0,pts:0
+  }))
+ };
+ save();
+ dashboard();
+}
+
+function sorted(){
+ return career.table.slice().sort((a,b)=>
+  b.pts-a.pts ||
+  (b.bp-b.bc)-(a.bp-a.bc) ||
+  b.bp-a.bp ||
+  name(a.id).localeCompare(name(b.id))
+ );
+}
+
+function setup(){
+ panel.innerHTML=header("Nouvelle carriere")+`
+ <div class="fc-card">
+ <h2>Deviens manager</h2>
+ <p>Choisis ton club et dispute une saison complete.</p>
+ <select id="fcClub">
+ ${clubs.map(c=>`
+ <option value="${c.id}">
+ ${esc(c.name)} - ${esc(c.country)}
+ </option>`).join("")}
+ </select>
+ <button class="fc-full" data-act="start">
+ Creer ma carriere
+ </button>
+ </div>
+ <div class="fc-card">
+ <b>Objectif de la saison</b>
+ <p>Gagne tes rencontres, marque des points
+ et termine le plus haut possible.</p>
+ </div>`;
+}
+
+function tabs(){
+ return `<div class="fc-tabs">
+ <button data-act="dashboard">Accueil</button>
+ <button data-act="table">Classement</button>
+ <button data-act="calendar">Calendrier</button>
+ <button data-act="tactics">Tactiques</button>
+ <button data-act="squad">Effectif</button>
+ </div>`;
+}
+
+function dashboard(){
+ let ranking=sorted();
+ let me=ranking.find(t=>t.id===career.club);
+ let pos=ranking.findIndex(t=>t.id===career.club)+1;
+ let finished=career.round>=career.fixtures.length;
+ let next=finished?null:
+ career.fixtures[career.round].find(g=>
+  g.home===career.club||g.away===career.club
+ );
+ let last=career.results[career.results.length-1];
+ let lastGame=last?.find(g=>
+  g.home===career.club||g.away===career.club
+ );
+
+ panel.innerHTML=header("Espace manager")+`
+ <div class="fc-card">
+ <div class="fc-muted">TON CLUB</div>
+ <h1>🛡️ ${esc(name(career.club))}</h1>
+ <div class="fc-green">
+ Saison ${career.season}/${career.season+1}
+ </div>
+ </div>
+ <div class="fc-grid">
+ <div class="fc-stat">
+ <strong>${pos}</strong>Position
+ </div>
+ <div class="fc-stat">
+ <strong>${me.pts}</strong>Points
+ </div>
+ <div class="fc-stat">
+ <strong>${me.j}</strong>Matchs
+ </div>
+ </div>
+ ${tabs()}
+ <div class="fc-card">
+ ${finished?`
+ <h2>🏆 Saison terminee</h2>
+ <p>Champion : ${esc(name(ranking[0].id))}</p>
+ <p>Position finale : ${pos}</p>
+ <button class="fc-full" data-act="nextSeason">
+ Saison suivante
+ </button>`:`
+ <div class="fc-muted">
+ JOURNEE ${career.round+1}/${career.fixtures.length}
+ </div>
+ <h2>${next?
+ esc(name(next.home))+" - "+esc(name(next.away)):
+ "Journee de repos"}</h2>
+ <p>${esc(career.formation)} |
+ ${esc(career.tactic)}</p>
+ <button class="fc-full" data-act="play">
+ Jouer la journee
+ </button>`}
+ </div>
+ ${lastGame?`
+ <div class="fc-card">
+ <div class="fc-muted">DERNIER RESULTAT</div>
+ <p>${esc(name(lastGame.home))} -
+ ${esc(name(lastGame.away))}</p>
+ <div class="fc-score">
+ ${lastGame.g1} - ${lastGame.g2}
+ </div>
+ </div>`:""}
+ <div class="fc-card">
+ <b class="fc-green">✓ Sauvegarde automatique</b>
+ <p class="fc-muted">
+ Ta progression est conservee sur cet appareil.
+ </p>
+ </div>
+ <button class="fc-full" data-act="reset"
+ style="background:#35202a;color:#fca5a5">
+ Recommencer une carriere
+ </button>`;
+}
+
+function standings(){
+ panel.innerHTML=header("Classement")+tabs()+`
+ <div class="fc-card" style="padding:8px">
+ <table>
+ <thead><tr>
+ <th>#</th><th>Club</th><th>J</th>
+ <th>V</th><th>N</th><th>D</th>
+ <th>DB</th><th>Pts</th>
+ </tr></thead>
+ <tbody>
+ ${sorted().map((t,i)=>`
+ <tr class="${t.id===career.club?"fc-mine":""}">
+ <td>${i+1}</td>
+ <td>${esc(name(t.id))}</td>
+ <td>${t.j}</td>
+ <td>${t.v}</td>
+ <td>${t.n}</td>
+ <td>${t.d}</td>
+ <td>${t.bp-t.bc}</td>
+ <td><b>${t.pts}</b></td>
+ </tr>`).join("")}
+ </tbody></table>
+ </div>`;
+}
+
+function calendar(){
+ panel.innerHTML=header("Calendrier")+tabs()+
+ career.fixtures.map((round,i)=>{
+ let g=round.find(x=>
+  x.home===career.club||x.away===career.club
+ );
+ let result=career.results[i]?.find(x=>
+  x.home===career.club||x.away===career.club
+ );
+ return `<div class="fc-card">
+ <div class="fc-muted">
+ JOURNEE ${i+1}
+ ${i===career.round?" - PROCHAINE":""}
+ </div>
+ <p>${g?esc(name(g.home))+" - "+
+ esc(name(g.away)):"Repos"}</p>
+ <b class="fc-green">${result?
+ result.g1+" - "+result.g2:
+ i<career.round?"Terminee":"A jouer"}</b>
+ </div>`;
+ }).join("");
+}
+
+function tactics(){
+ let fs=["4-3-3","4-4-2","4-2-3-1",
+ "3-5-2","5-3-2"];
+ let ts=["Equilibree","Offensive",
+ "Defensive","Possession","Contre-attaque"];
+
+ panel.innerHTML=header("Tactiques")+tabs()+`
+ <div class="fc-card">
+ <h2>Formation</h2>
+ <select id="fcFormation">
+ ${fs.map(f=>`<option
+ ${f===career.formation?"selected":""}>
+ ${f}</option>`).join("")}
+ </select>
+ <h2>Style de jeu</h2>
+ <select id="fcTactic">
+ ${ts.map(t=>`<option
+ ${t===career.tactic?"selected":""}>
+ ${t}</option>`).join("")}
+ </select>
+ <button class="fc-full" data-act="saveTactics">
+ Enregistrer mes tactiques
+ </button>
+ </div>`;
+}
+
+function squad(){
+ let rating=club(career.club).rating;
+ let roles=["GB","DD","DC","DC","DG",
+ "MC","MC","MC","AD","BU","AG",
+ "GB","DC","MC","BU","AG","DD","MC"];
+ panel.innerHTML=header("Effectif")+tabs()+`
+ <div class="fc-card">
+ <h2>${esc(name(career.club))}</h2>
+ <p>Note collective : ${rating}</p>
+ <p class="fc-muted">Effectif provisoire fictif</p>
+ <table>
+ <tr><th>N°</th><th>Joueur</th>
+ <th>Poste</th><th>Note</th></tr>
+ ${roles.map((r,i)=>`
+ <tr>
+ <td>${i+1}</td>
+ <td>Joueur ${i+1}</td>
+ <td>${r}</td>
+ <td>${Math.max(40,Math.min(99,
+ rating-(i*7%13)+5))}</td>
+ </tr>`).join("")}
+ </table>
+ </div>`;
+}
+
+function poisson(lambda){
+ let limit=Math.exp(-lambda);
+ let p=1,k=0;
+ do{
+  k++;
+  p*=Math.random();
+ }while(p>limit);
+ return Math.min(9,k-1);
+}
+
+function simulateGame(g){
+ let h=club(g.home).rating;
+ let a=club(g.away).rating;
+ let lh=1.45*Math.exp((h-a)/45);
+ let la=1.15*Math.exp((a-h)/45);
+
+ let isHome=g.home===career.club;
+ let isAway=g.away===career.club;
+
+ if(isHome||isAway){
+  let attack=1,defence=1;
+  switch(career.tactic){
+   case "Offensive":
+    attack=1.18;defence=1.12;break;
+   case "Defensive":
+    attack=.83;defence=.76;break;
+   case "Possession":
+    attack=1.08;defence=.92;break;
+   case "Contre-attaque":
+    attack=1.12;defence=.96;break;
+  }
+  if(career.formation==="5-3-2"){
+   attack*=.94;defence*=.91;
+  }
+  if(career.formation==="4-3-3"){
+   attack*=1.06;defence*=1.03;
+  }
+  if(isHome){
+   lh*=attack;la*=defence;
+  }else{
+   la*=attack;lh*=defence;
+  }
+ }
+ return {
+  home:g.home,
+  away:g.away,
+  g1:poisson(Math.max(.15,Math.min(5,lh))),
+  g2:poisson(Math.max(.15,Math.min(5,la)))
+ };
+}
+
+function updateTable(g){
+ let h=career.table.find(t=>t.id===g.home);
+ let a=career.table.find(t=>t.id===g.away);
+ h.j++;a.j++;
+ h.bp+=g.g1;h.bc+=g.g2;
+ a.bp+=g.g2;a.bc+=g.g1;
+ if(g.g1>g.g2){
+  h.v++;a.d++;h.pts+=3;
+ }else if(g.g1<g.g2){
+  a.v++;h.d++;a.pts+=3;
+ }else{
+  h.n++;a.n++;h.pts++;a.pts++;
+ }
+}
+
+function play(){
+ if(busy||career.round>=career.fixtures.length)
+ return;
+ busy=true;
+
+ let day=career.round+1;
+ let results=career.fixtures[career.round]
+ .map(simulateGame);
+ let mine=results.find(g=>
+  g.home===career.club||g.away===career.club
+ );
+ let minute=0;
+ let gh=0,ga=0;
+ let events=[];
+
+ if(mine){
+  for(let i=0;i<mine.g1;i++){
+   events.push({
+    min:1+Math.floor(Math.random()*90),
+    side:0
+   });
+  }
+  for(let i=0;i<mine.g2;i++){
+   events.push({
+    min:1+Math.floor(Math.random()*90),
+    side:1
+   });
+  }
+ }
+ panel.innerHTML=header("Match en direct")+`
+ <div class="fc-card">
+ <div class="fc-muted">JOURNEE ${day}</div>
+ <h2 style="text-align:center">
+ ${mine?esc(name(mine.home))+" - "+
+ esc(name(mine.away)):"Journee de repos"}
+ </h2>
+ <div id="fcMinute" class="fc-green"
+ style="text-align:center">0'</div>
+ <div id="fcScore" class="fc-score">0 - 0</div>
+ <div style="height:8px;background:#334155;
+ border-radius:8px;overflow:hidden">
+ <div id="fcProgress" style="height:8px;
+ background:#22c55e;width:0%"></div>
+ </div>
+ </div>
+ <div class="fc-card" id="fcEvents">
+ Coup d'envoi !
+ </div>`;
+
+ let timer=setInterval(()=>{
+  minute++;
+  events.filter(e=>e.min===minute)
+  .forEach(e=>{
+   if(e.side===0)gh++;else ga++;
+   let who=e.side===0?mine.home:mine.away;
+   document.getElementById("fcEvents")
+   .insertAdjacentHTML("afterbegin",
+    `<p>⚽ ${minute}' BUT - ${esc(name(who))}</p>`);
+  });
+
+  document.getElementById("fcMinute")
+   .textContent=minute+"'";
+  document.getElementById("fcScore")
+   .textContent=gh+" - "+ga;
+  document.getElementById("fcProgress")
+   .style.width=(minute/90*100)+"%";
+
+  if(minute>=90){
+   clearInterval(timer);
+   results.forEach(updateTable);
+   career.results.push(results);
+   career.round++;
+   save();
+   busy=false;
+   panel.innerHTML=header("Fin de la journee")+`
+   <div class="fc-card">
+   <h2>Resultats - Journee ${day}</h2>
+   ${results.map(g=>`
+   <p class="${g===mine?"fc-green":""}">
+   ${esc(name(g.home))}
+   <b>${g.g1} - ${g.g2}</b>
+   ${esc(name(g.away))}
+   </p>`).join("")}
+   </div>
+   <button class="fc-full" data-act="dashboard">
+   Continuer
+   </button>
+   <button class="fc-full" data-act="table">
+   Voir le classement
+   </button>`;
+  }
+ },300);
+}
+
+panel.addEventListener("click",e=>{
+ let button=e.target.closest("[data-act]");
+ if(!button)return;
+ let act=button.dataset.act;
+
+ if(busy)return;
+
+ switch(act){
+  case "close":
+   panel.hidden=true;
+   break;
+  case "start":
+   createCareer(Number(
+    document.getElementById("fcClub").value
+   ));
+   break;
+  case "dashboard":dashboard();break;
+  case "table":standings();break;
+  case "calendar":calendar();break;
+  case "tactics":tactics();break;
+  case "squad":squad();break;
+  case "play":play();break;
+  case "saveTactics":
+   career.formation=document
+    .getElementById("fcFormation").value;
+   career.tactic=document
+    .getElementById("fcTactic").value;
+   save();
+   dashboard();
+   break;
+  case "nextSeason":
+   createCareer(career.club,career.season+1,
+    career.formation,career.tactic);
+   break;
+  case "reset":
+   if(confirm("Supprimer cette carriere ?")){
+    localStorage.removeItem(KEY);
+    career=null;
+    setup();
+   }
+   break;
+ }
+});
+
+launch.addEventListener("click",()=>{
+ panel.hidden=false;
+ if(busy)return;
+ if(career)dashboard();else setup();
+});
+
+document.querySelectorAll(".badge").forEach(el=>{
+ if(/ALPHA\s*0\.3/i.test(el.textContent)){
+  el.textContent="ALPHA 0.4";
+ }
+});
+
+document.title="FootSim Pro - Alpha 0.4";
+
+})();
+</script>
 </body>
 </html>
