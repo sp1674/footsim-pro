@@ -736,5 +736,641 @@ get("menuList").appendChild(button);
 updateProfile();
 updateStats();
 </script>
+  <script>
+/* FOOTSIM PRO - MOTEUR V0.3 */
+
+const formations={
+"4-3-3":{attack:1.15,defense:0.95},
+"4-4-2":{attack:1.05,defense:1.05},
+"4-2-3-1":{attack:1.10,defense:1.10},
+"3-5-2":{attack:1.12,defense:0.98},
+"5-3-2":{attack:0.85,defense:1.25}
+};
+
+const tactics={
+"Équilibrée":{attack:1,defense:1},
+"Offensive":{attack:1.25,defense:0.85},
+"Défensive":{attack:0.80,defense:1.25},
+"Contre-attaque":{attack:1.05,defense:1.15},
+"Pressing haut":{attack:1.20,defense:0.95}
+};
+
+let liveMatch=null;
+let matchTimer=null;
+
+document.querySelector(".badge").textContent="ALPHA 0.3";
+document.querySelector("#profile .panel:last-child strong").textContent="FootSim Pro Alpha 0.3";
+
+const advancedStyle=document.createElement("style");
+advancedStyle.textContent=`
+.live-pitch{
+position:relative;
+height:210px;
+overflow:hidden;
+border-radius:12px;
+background:repeating-linear-gradient(
+90deg,#17472c 0,#17472c 40px,
+#1c5333 40px,#1c5333 80px);
+margin:18px 0;
+}
+.live-lines{
+position:absolute;
+inset:10px;
+border:2px solid #ffffff70;
+}
+.live-lines:before{
+content:"";
+position:absolute;
+left:50%;
+height:100%;
+border-left:2px solid #ffffff70;
+}
+.live-lines:after{
+content:"";
+position:absolute;
+left:50%;
+top:50%;
+width:55px;
+height:55px;
+border:2px solid #ffffff70;
+border-radius:50%;
+transform:translate(-50%,-50%);
+}
+.live-player{
+position:absolute;
+width:18px;
+height:18px;
+border-radius:50%;
+display:grid;
+place-items:center;
+font-size:9px;
+font-weight:bold;
+border:1px solid white;
+transition:left .2s,top .2s;
+transform:translate(-50%,-50%);
+}
+.live-ball{
+position:absolute;
+width:9px;
+height:9px;
+background:white;
+border:1px solid black;
+border-radius:50%;
+transition:left .2s,top .2s;
+}
+.live-event{
+padding:12px 0;
+border-bottom:1px solid #263244;
+font-size:13px;
+line-height:1.5;
+}
+.live-clock{
+color:#22c55e;
+font-size:25px;
+font-weight:900;
+}
+.live-progress{
+height:6px;
+background:#263244;
+border-radius:10px;
+overflow:hidden;
+margin:15px 0;
+}
+.live-progress div{
+height:100%;
+background:#22c55e;
+width:0%;
+}
+.live-controls{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:8px;
+}
+.live-controls button:disabled{
+opacity:.4;
+}
+`;
+document.head.appendChild(advancedStyle);
+
+const settings=document.createElement("div");
+settings.innerHTML=`
+<h2>Configuration tactique</h2>
+<label>Formation à domicile</label>
+<select id="formationHome"></select>
+<label>Tactique à domicile</label>
+<select id="tacticHome"></select>
+<label>Formation à l'extérieur</label>
+<select id="formationAway"></select>
+<label>Tactique à l'extérieur</label>
+<select id="tacticAway"></select>
+`;
+
+const startButton=document.querySelector("#match .panel button");
+startButton.before(settings);
+startButton.textContent="Lancer le match";
+
+function fillOptions(id,values){
+values.forEach(value=>{
+const option=document.createElement("option");
+option.value=value;
+option.textContent=value;
+get(id).appendChild(option);
+});
+}
+
+fillOptions("formationHome",Object.keys(formations));
+fillOptions("formationAway",Object.keys(formations));
+fillOptions("tacticHome",Object.keys(tactics));
+fillOptions("tacticAway",Object.keys(tactics));
+
+const livePanel=document.createElement("div");
+livePanel.id="liveCenter";
+livePanel.hidden=true;
+livePanel.innerHTML=`
+<div class="panel center">
+<div class="eyebrow">CENTRE DE MATCH</div>
+<p id="liveStatus">AVANT-MATCH</p>
+<div class="versus">
+<strong id="liveHome"></strong>
+<span>VS</span>
+<strong id="liveAway"></strong>
+</div>
+<div class="score" id="liveScore">0 : 0</div>
+<div class="live-clock" id="liveMinute">0'</div>
+<div class="live-progress">
+<div id="liveProgress"></div>
+</div>
+<div class="live-pitch" id="livePitch">
+<div class="live-lines"></div>
+</div>
+<div class="live-controls">
+<button class="secondary" id="pauseMatch"
+onclick="togglePause()">Pause</button>
+<button class="secondary" id="skipMatch"
+onclick="finishQuickly()">Fin du match</button>
+</div>
+</div>
+<div class="panel">
+<h2>Statistiques en direct</h2>
+<div id="liveStats"></div>
+</div>
+<div class="panel">
+<h2>Événements du match</h2>
+<div id="liveEvents"></div>
+</div>
+<div class="panel">
+<h2>Compositions</h2>
+<div id="liveLineups"></div>
+</div>
+`;
+
+get("result").before(livePanel);
+
+function random(min,max){
+return min+Math.random()*(max-min);
+}
+
+function makePlayers(formation,rating){
+const lines=formation.split("-").map(Number);
+const roles=["GB"];
+const roleNames=lines.length===4
+?["DEF","MDC","MOC","ATT"]
+:["DEF","MIL","ATT"];
+
+lines.forEach((count,index)=>{
+for(let i=0;i<count;i++){
+roles.push(roleNames[index]);
+}
+});
+
+return roles.map((role,i)=>({
+number:i+1,
+role,
+rating:Math.round(Math.max(45,Math.min(99,rating+random(-7,7)))),
+fatigue:100,
+yellow:0,
+red:false,
+active:true
+}));
+}
+
+function makeSide(team,formation,tactic){
+return{
+team,
+formation,
+tactic,
+players:makePlayers(formation,team.rating),
+goals:0,
+shots:0,
+target:0,
+corners:0,
+fouls:0,
+yellow:0,
+red:0,
+saves:0,
+xg:0,
+substitutions:0
+};
+}
+
+function addEvent(message){
+const row=document.createElement("div");
+row.className="live-event";
+row.textContent=liveMatch.minute+"' — "+message;
+get("liveEvents").prepend(row);
+}
+
+function simulate(){
+if(liveMatch&&!liveMatch.finished){
+alert("Un match est déjà en cours.");
+return;
+}
+
+const a=Number(get("team1").value);
+const b=Number(get("team2").value);
+
+if(a===b){
+alert("Choisis deux équipes différentes.");
+return;
+}
+
+clearInterval(matchTimer);
+
+liveMatch={
+minute:0,
+duration:90+Math.floor(random(2,7)),
+paused:false,
+finished:false,
+home:makeSide(
+teams[a],
+get("formationHome").value,
+get("tacticHome").value
+),
+away:makeSide(
+teams[b],
+get("formationAway").value,
+get("tacticAway").value
+)
+};
+
+get("result").hidden=true;
+get("liveCenter").hidden=false;
+get("liveHome").textContent=teams[a].name;
+get("liveAway").textContent=teams[b].name;
+get("liveEvents").replaceChildren();
+get("liveStatus").textContent="MATCH EN COURS";
+get("pauseMatch").disabled=false;
+get("skipMatch").disabled=false;
+get("pauseMatch").textContent="Pause";
+startButton.disabled=true;
+
+createPitch();
+renderLive();
+addEvent("Coup d'envoi !");
+matchTimer=setInterval(playMinute,450);
+
+get("liveCenter").scrollIntoView({
+behavior:"smooth"
+});
+}
+
+function activePlayers(side){
+return side.players.filter(p=>p.active&&!p.red);
+}
+
+function teamPower(side,type){
+const players=activePlayers(side);
+const average=players.reduce(
+(sum,p)=>sum+p.rating*(0.65+0.35*p.fatigue/100),0
+)/Math.max(1,players.length);
+
+return average*
+formations[side.formation][type]*
+tactics[side.tactic][type]*
+(players.length/11);
+}
+
+function possession(){
+const a=teamPower(liveMatch.home,"attack")+
+teamPower(liveMatch.home,"defense");
+const b=teamPower(liveMatch.away,"attack")+
+teamPower(liveMatch.away,"defense");
+
+return Math.max(25,Math.min(75,
+Math.round(100*(a+5)/(a+b+5))));
+}
+
+function choosePlayer(side){
+const players=activePlayers(side).filter(
+p=>p.role!=="GB"
+);
+return players[Math.floor(Math.random()*players.length)];
+}
+
+function playAttack(attacker,defender){
+const attack=teamPower(attacker,"attack");
+const defense=teamPower(defender,"defense");
+const ratio=attack/Math.max(1,defense);
+
+const shotChance=Math.min(.65,.27*ratio);
+
+if(Math.random()<shotChance){
+attacker.shots++;
+
+const quality=Math.max(.03,Math.min(.45,
+random(.05,.20)*ratio));
+
+attacker.xg+=quality;
+
+const player=choosePlayer(attacker);
+const name=player?"N°"+player.number:"Un joueur";
+
+if(Math.random()<quality){
+attacker.goals++;
+addEvent("⚽ BUT ! "+attacker.team.name+" — "+name);
+attacker.target++;
+}else if(Math.random()<.30){
+attacker.target++;
+defender.saves++;
+addEvent("Arrêt du gardien de "+defender.team.name);
+}else{
+if(Math.random()<.25){
+attacker.corners++;
+addEvent("Corner pour "+attacker.team.name);
+}else{
+addEvent("Tir non cadré de "+attacker.team.name);
+}
+}
+}
+}
+
+function playFoul(side){
+if(Math.random()>.12)return;
+
+side.fouls++;
+const player=choosePlayer(side);
+if(!player)return;
+
+if(Math.random()<.16){
+side.yellow++;
+player.yellow++;
+
+addEvent("🟨 Carton jaune — "+
+side.team.name+" N°"+player.number);
+
+if(player.yellow>=2){
+player.red=true;
+side.red++;
+addEvent("🟥 Expulsion après deux jaunes !");
+}
+}else if(Math.random()<.008){
+player.red=true;
+side.red++;
+addEvent("🟥 Carton rouge — "+side.team.name);
+}
+}
+
+function substitute(side){
+if(side.substitutions>=5)return;
+
+const candidates=activePlayers(side).filter(
+p=>p.role!=="GB"
+).sort((a,b)=>a.fatigue-b.fatigue);
+
+const player=candidates[0];
+if(!player)return;
+
+player.active=false;
+side.substitutions++;
+
+const number=11+side.substitutions;
+
+side.players.push({
+number,
+role:player.role,
+rating:Math.max(45,side.team.rating-4),
+fatigue:100,
+yellow:0,
+red:false,
+active:true
+});
+
+addEvent("🔄 "+side.team.name+
+" : N°"+player.number+" sort, N°"+number+" entre.");
+}
+
+function playMinute(){
+const m=liveMatch;
+if(!m||m.paused||m.finished)return;
+
+m.minute++;
+
+[m.home,m.away].forEach(side=>{
+activePlayers(side).forEach(player=>{
+const cost=side.tactic==="Pressing haut"?.55:.35;
+player.fatigue=Math.max(35,player.fatigue-cost);
+});
+});
+
+if(Math.random()<possession()/100){
+playAttack(m.home,m.away);
+}else{
+playAttack(m.away,m.home);
+}
+
+playFoul(m.home);
+playFoul(m.away);
+
+if(m.minute===45){
+addEvent("Mi-temps");
+[m.home,m.away].forEach(side=>{
+activePlayers(side).forEach(p=>{
+p.fatigue=Math.min(100,p.fatigue+5);
+});
+});
+}
+
+if([60,68,76,82,87].includes(m.minute)){
+substitute(m.home);
+substitute(m.away);
+}
+
+if(m.minute===90){
+addEvent("Temps additionnel : "+
+(m.duration-90)+" minutes");
+}
+
+if(m.minute>=m.duration){
+endLiveMatch();
+}else{
+renderLive();
+}
+}
+
+function togglePause(){
+if(!liveMatch||liveMatch.finished)return;
+
+liveMatch.paused=!liveMatch.paused;
+
+get("pauseMatch").textContent=
+liveMatch.paused?"Reprendre":"Pause";
+
+get("liveStatus").textContent=
+liveMatch.paused?"MATCH EN PAUSE":"MATCH EN COURS";
+}
+
+function finishQuickly(){
+if(!liveMatch||liveMatch.finished)return;
+
+liveMatch.paused=false;
+
+while(!liveMatch.finished){
+playMinute();
+}
+}
+
+function createPitch(){
+const pitch=get("livePitch");
+pitch.querySelectorAll(".live-player,.live-ball")
+.forEach(p=>p.remove());
+
+for(let i=0;i<22;i++){
+const player=document.createElement("div");
+player.className="live-player";
+player.id="pitchPlayer"+i;
+player.style.background=i<11?"#2563eb":"#ef4444";
+pitch.appendChild(player);
+}
+
+const ball=document.createElement("div");
+ball.className="live-ball";
+ball.id="liveBall";
+pitch.appendChild(ball);
+}
+
+function renderPitch(){
+[liveMatch.home,liveMatch.away].forEach((side,s)=>{
+const players=activePlayers(side);
+
+for(let i=0;i<11;i++){
+const dot=get("pitchPlayer"+(s*11+i));
+const player=players[i];
+
+dot.hidden=!player;
+if(!player)continue;
+
+dot.textContent=player.number;
+
+const x=i===0?8:
+i<5?22:i<8?34:45;
+
+const y=i===0?50:
+i<5?18+(i-1)*21:
+i<8?22+(i-5)*28:
+22+(i-8)*28;
+
+dot.style.left=(s===0?x:100-x)+
+Math.sin(liveMatch.minute/4+i)*3+"%";
+
+dot.style.top=y+
+Math.cos(liveMatch.minute/5+i)*3+"%";
+}
+});
+
+get("liveBall").style.left=
+(50+Math.sin(liveMatch.minute/3)*36)+"%";
+
+get("liveBall").style.top=
+(50+Math.cos(liveMatch.minute/4)*34)+"%";
+}
+
+function renderLineups(){
+const container=get("liveLineups");
+container.replaceChildren();
+
+[liveMatch.home,liveMatch.away].forEach(side=>{
+const title=document.createElement("h3");
+title.textContent=side.team.name+" — "+side.formation;
+container.appendChild(title);
+
+activePlayers(side).forEach(p=>{
+const row=document.createElement("div");
+row.className="live-event";
+row.textContent="N°"+p.number+" | "+p.role+
+" | Note "+p.rating+
+" | Énergie "+Math.round(p.fatigue)+"%";
+container.appendChild(row);
+});
+});
+}
+
+function renderLive(){
+const m=liveMatch;
+const a=m.home;
+const b=m.away;
+
+get("liveMinute").textContent=m.minute>90
+?"90+"+(m.minute-90)+"'"
+:m.minute+"'";
+
+get("liveScore").textContent=a.goals+" : "+b.goals;
+
+get("liveProgress").style.width=
+Math.min(100,m.minute/m.duration*100)+"%";
+
+const stats=get("liveStats");
+stats.replaceChildren();
+
+const pos=possession();
+
+addStat(stats,"Possession",pos,100-pos,"%");
+addStat(stats,"Tirs",a.shots,b.shots,"");
+addStat(stats,"Tirs cadrés",a.target,b.target,"");
+addStat(stats,"Corners",a.corners,b.corners,"");
+addStat(stats,"Fautes",a.fouls,b.fouls,"");
+addStat(stats,"Cartons jaunes",a.yellow,b.yellow,"");
+addStat(stats,"Cartons rouges",a.red,b.red,"");
+addStat(stats,"Arrêts",a.saves,b.saves,"");
+addStat(stats,"xG",Number(a.xg.toFixed(2)),
+Number(b.xg.toFixed(2)),"");
+
+renderPitch();
+renderLineups();
+}
+
+function endLiveMatch(){
+const m=liveMatch;
+if(m.finished)return;
+
+m.finished=true;
+clearInterval(matchTimer);
+
+addEvent("Coup de sifflet final !");
+get("liveStatus").textContent="MATCH TERMINÉ";
+get("pauseMatch").disabled=true;
+get("skipMatch").disabled=true;
+startButton.disabled=false;
+
+history.unshift({
+home:m.home.team.name,
+away:m.away.team.name,
+g1:m.home.goals,
+g2:m.away.goals,
+date:new Date().toLocaleDateString("fr-FR")
+});
+
+try{
+localStorage.setItem(
+"footsim-history",
+JSON.stringify(history)
+);
+}catch(e){
+alert("La sauvegarde locale a échoué.");
+}
+
+updateStats();
+renderLive();
+}
+</script>
 </body>
 </html>
