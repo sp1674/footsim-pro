@@ -2710,5 +2710,599 @@ document.title="FootSim Pro - Alpha 0.5";
 
 })();
 </script>
+  
+<script>
+/* FOOTSIM PRO - ENTRAINEMENT V0.6 */
+(function(){
+"use strict";
+
+const CK="footsim-career-v04";
+const MK="footsim-management-v05";
+const TK="footsim-training-v06";
+
+let career,management,training;
+
+function read(key){
+ try{
+  return JSON.parse(localStorage.getItem(key));
+ }catch(e){return null;}
+}
+
+function save(){
+ localStorage.setItem(MK,JSON.stringify(management));
+ localStorage.setItem(TK,JSON.stringify(training));
+}
+
+function esc(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",
+ '"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+function rand(a,b){
+ return Math.floor(Math.random()*(b-a+1))+a;
+}
+
+function clamp(n,a,b){
+ return Math.max(a,Math.min(b,n));
+}
+
+function sync(){
+ career=read(CK);
+ management=read(MK);
+ if(!career||!management||
+ management.club!==career.club)return false;
+
+ training=read(TK);
+
+ if(!training||
+ training.club!==career.club||
+ training.season!==career.season||
+ training.round>career.round){
+  training={
+   club:career.club,
+   season:career.season,
+   round:career.round,
+   cohesion:50,
+   tactical:50,
+   intensity:"normal",
+   sessions:0,
+   total:0,
+   history:[],
+   individual:{}
+  };
+ }
+
+ if(training.round!==career.round){
+  training.round=career.round;
+  training.sessions=0;
+  training.individual={};
+ }
+
+ localStorage.setItem(TK,JSON.stringify(training));
+ return true;
+}
+
+const style=document.createElement("style");
+style.textContent=`
+#ftLaunch{
+ position:fixed;
+ bottom:140px;
+ left:14px;
+ z-index:901;
+ background:#22c55e;
+ color:#07150c;
+ border:0;
+ border-radius:30px;
+ padding:13px 18px;
+ font-weight:bold;
+ box-shadow:0 4px 20px #0006;
+}
+#ftPanel{
+ position:fixed;
+ inset:0;
+ z-index:10002;
+ background:#090e16;
+ color:#f1f5f9;
+ overflow-y:auto;
+ padding:20px 14px 100px;
+ font-family:Arial,sans-serif;
+}
+#ftPanel *{box-sizing:border-box}
+#ftPanel h1{font-size:25px}
+#ftPanel h2{font-size:19px}
+#ftPanel button{
+ background:#22c55e;
+ color:#07150c;
+ border:0;
+ border-radius:10px;
+ padding:12px;
+ margin:4px 0;
+ font-weight:bold;
+ font-size:13px;
+}
+#ftPanel button:disabled{opacity:.4}
+#ftPanel select{
+ width:100%;
+ padding:12px;
+ background:#1e293b;
+ color:white;
+ border:1px solid #334155;
+ border-radius:10px;
+ font-size:16px;
+}
+.ft-card{
+ background:#141e2c;
+ border:1px solid #263448;
+ border-radius:14px;
+ padding:14px;
+ margin:10px 0;
+}
+.ft-row{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:8px;
+}
+.ft-grid{
+ display:grid;
+ grid-template-columns:repeat(2,1fr);
+ gap:8px;
+}
+.ft-green{color:#22c55e}
+.ft-muted{color:#94a3b8;font-size:12px}
+.ft-gold{color:#facc15}
+.ft-full{width:100%}
+.ft-tabs{
+ display:flex;
+ gap:6px;
+ overflow-x:auto;
+}
+#ftPanel .ft-tabs button{
+ background:#1e293b;
+ color:white;
+ white-space:nowrap;
+}
+.ft-bar{
+ height:7px;
+ background:#334155;
+ border-radius:6px;
+ overflow:hidden;
+ margin:8px 0;
+}
+`;
+document.head.appendChild(style);
+
+const launch=document.createElement("button");
+launch.id="ftLaunch";
+launch.textContent="🏋️ Entrainement";
+document.body.appendChild(launch);
+
+const panel=document.createElement("section");
+panel.id="ftPanel";
+panel.hidden=true;
+document.body.appendChild(panel);
+
+function header(title){
+ return `
+ <div class="ft-row">
+ <b class="ft-green">FOOTSIM PRO</b>
+ <button data-ft="close">Fermer</button>
+ </div>
+ <div class="ft-muted">
+ ALPHA 0.6 - CENTRE D'ENTRAINEMENT
+ </div>
+ <h1>${title}</h1>
+ <div class="ft-tabs">
+ <button data-ft="home">Accueil</button>
+ <button data-ft="program">Programme</button>
+ <button data-ft="individual">Individuel</button>
+ <button data-ft="academy">Jeunes</button>
+ <button data-ft="history">Historique</button>
+ </div>`;
+}
+
+function avgFitness(){
+ let s=management.squad;
+ return s.length?Math.round(
+ s.reduce((a,p)=>a+p.fitness,0)/s.length):0;
+}
+
+function avgRating(){
+ let s=management.squad;
+ return s.length?(
+ s.reduce((a,p)=>a+p.rating,0)/s.length
+ ).toFixed(1):"0";
+}
+
+function injured(){
+ return management.squad.filter(
+ p=>p.injury>0).length;
+}
+
+function risk(){
+ if(avgFitness()<55)return "Eleve";
+ if(training.intensity==="high")return "Eleve";
+ if(avgFitness()<75)return "Modere";
+ return "Faible";
+}
+
+function stat(label,value){
+ return `
+ <div class="ft-card">
+ <div class="ft-muted">${label}</div>
+ <h2 class="ft-green">${value}</h2>
+ </div>`;
+}
+
+function home(){
+ panel.innerHTML=header("Centre d'entrainement")+`
+ <div class="ft-card">
+ <div class="ft-muted">TON CLUB</div>
+ <h2>${esc(teams[career.club].name)}</h2>
+ <p class="ft-green">
+ Saison ${career.season}/${career.season+1}
+ </p>
+ <p>Journee ${career.round+1}</p>
+ </div>
+ <div class="ft-grid">
+ ${stat("Condition physique",avgFitness()+"%")}
+ ${stat("Note moyenne",avgRating())}
+ ${stat("Cohesion",training.cohesion+"%")}
+ ${stat("Preparation tactique",training.tactical+"%")}
+ ${stat("Joueurs blesses",injured())}
+ ${stat("Risque de blessure",risk())}
+ </div>
+ <div class="ft-card">
+ <h2>Programme hebdomadaire</h2>
+ <p>Seances utilisees : ${training.sessions}/3</p>
+ <div class="ft-bar">
+ <div style="height:100%;background:#22c55e;
+ width:${training.sessions/3*100}%"></div>
+ </div>
+ <button class="ft-full" data-ft="program">
+ Organiser les entrainements
+ </button>
+ </div>
+ <div class="ft-card">
+ <b class="ft-green">✓ Sauvegarde automatique</b>
+ <p class="ft-muted">
+ ${training.total} seances effectuees cette saison.
+ </p>
+ </div>`;
+}
+
+const sessions=[
+ {
+ id:"physical",
+ title:"🏋️ Preparation physique",
+ desc:"Travail physique et progression.",
+ cost:9
+ },
+ {
+ id:"technical",
+ title:"⚽ Technique",
+ desc:"Developpement des notes individuelles.",
+ cost:6
+ },
+ {
+ id:"tactical",
+ title:"📋 Preparation tactique",
+ desc:"Amelioration de la preparation collective.",
+ cost:4
+ },
+ {
+ id:"team",
+ title:"🤝 Cohesion collective",
+ desc:"Renforcement des automatismes.",
+ cost:3
+ },
+ {
+ id:"recovery",
+ title:"💚 Recuperation",
+ desc:"Restauration de la condition physique.",
+ cost:0
+ }
+];
+
+function program(){
+ panel.innerHTML=header("Programme hebdomadaire")+`
+ <div class="ft-card">
+ <h2>Intensite des seances</h2>
+ <select id="ftIntensity">
+ <option value="low"
+ ${training.intensity==="low"?"selected":""}>
+ Faible
+ </option>
+ <option value="normal"
+ ${training.intensity==="normal"?"selected":""}>
+ Normale
+ </option>
+ <option value="high"
+ ${training.intensity==="high"?"selected":""}>
+ Intensive
+ </option>
+ </select>
+ <p class="ft-muted">
+ Une intensite elevee augmente la progression
+ mais aussi la fatigue et les blessures.
+ </p>
+ <b>Seances : ${training.sessions}/3</b>
+ </div>
+ `+sessions.map(s=>`
+ <div class="ft-card">
+ <h2>${s.title}</h2>
+ <p class="ft-muted">${s.desc}</p>
+ <button class="ft-full"
+ data-ft="session" data-type="${s.id}"
+ ${training.sessions>=3?"disabled":""}>
+ Lancer la seance
+ </button>
+ </div>`).join("");
+}
+
+function updateValue(p){
+ let ageFactor=p.age<23?1.25:p.age>30?.65:1;
+ p.value=Math.round(
+ Math.pow(Math.max(10,p.rating-40),2.7)
+ *900*ageFactor/10000)*10000;
+}
+
+function progress(p,chance){
+ if(p.rating<p.potential&&Math.random()<chance){
+  p.rating++;
+  updateValue(p);
+  return 1;
+ }
+ return 0;
+}
+
+function log(name,detail){
+ training.history.unshift({
+ round:career.round+1,
+ name:name,
+ detail:detail
+ });
+ training.history=training.history.slice(0,100);
+}
+
+function runSession(type){
+ if(!sync())return;
+ if(training.sessions>=3){
+  alert("Programme termine pour cette journee.");
+  return;
+ }
+
+ let s=sessions.find(x=>x.id===type);
+ if(!s)return;
+
+ if(!confirm("Lancer cette seance ?"))return;
+
+ let factor=training.intensity==="high"?1.5:
+ training.intensity==="low"?.6:1;
+
+ let improved=0;
+ let injuries=0;
+
+ management.squad.forEach(p=>{
+  if(type==="recovery"){
+   p.fitness=clamp(p.fitness+18,0,100);
+   return;
+  }
+
+  if(p.injury>0)return;
+
+  p.fitness=clamp(
+   p.fitness-Math.round(s.cost*factor),0,100);
+
+  if(type==="physical"||type==="technical"){
+   let chance=(type==="technical"?.12:.07)*factor;
+   if(p.age<23)chance*=1.5;
+   improved+=progress(p,chance);
+  }
+
+  let injuryRisk=.008*factor;
+  if(p.fitness<60)injuryRisk*=4;
+  if(training.intensity==="high")injuryRisk*=2;
+
+  if(Math.random()<injuryRisk){
+   p.injury=rand(1,3);
+   injuries++;
+  }
+ });
+
+ if(type==="tactical"){
+  training.tactical=clamp(
+   training.tactical+Math.round(6*factor),0,100);
+ }
+
+ if(type==="team"){
+  training.cohesion=clamp(
+   training.cohesion+Math.round(8*factor),0,100);
+ }
+
+ training.sessions++;
+ training.total++;
+
+ log(s.title,
+ improved+" progression(s), "+
+ injuries+" blessure(s)");
+
+ save();
+
+ alert("Seance terminee !\n"+
+ "Progressions : "+improved+"\n"+
+ "Nouvelles blessures : "+injuries);
+
+ program();
+}
+
+function playerCard(p){
+ let used=training.individual[p.id];
+ return `
+ <div class="ft-card">
+ <div class="ft-row">
+ <div>
+ <b>${p.flag||""} ${esc(p.name)}</b>
+ <div class="ft-muted">
+ ${p.role} | ${p.age} ans
+ </div>
+ </div>
+ <div>
+ <b class="ft-green">${p.rating}</b>
+ /
+ <b class="ft-gold">${p.potential}</b>
+ </div>
+ </div>
+ <p>Condition physique : ${p.fitness}%</p>
+ <div class="ft-bar">
+ <div style="height:100%;background:#22c55e;
+ width:${p.fitness}%"></div>
+ </div>
+ ${p.injury>0?`
+ <p style="color:#f87171">Blesse</p>`:""}
+ <button class="ft-full"
+ data-ft="trainPlayer" data-id="${p.id}"
+ ${used||p.injury>0||p.fitness<45||
+ training.sessions>=3?"disabled":""}>
+ ${used?"Seance deja effectuee":
+ "Entrainement individuel"}
+ </button>
+ </div>`;
+}
+
+function individual(){
+ panel.innerHTML=header("Entrainement individuel")+`
+ <div class="ft-card">
+ <p>Une seance individuelle par joueur et par journee.</p>
+ <p>Chaque seance utilise un des trois creneaux.</p>
+ <p>Seances utilisees : ${training.sessions}/3</p>
+ </div>
+ `+management.squad.map(playerCard).join("");
+}
+
+function academy(){
+ let young=management.squad.filter(p=>p.age<=23);
+ panel.innerHTML=header("Developpement des jeunes")+`
+ <div class="ft-card">
+ <h2>${young.length} jeunes joueurs</h2>
+ <p class="ft-muted">
+ Les joueurs de 23 ans ou moins
+ progressent plus rapidement.
+ </p>
+ </div>
+ `+(young.length?young.map(playerCard).join(""):
+ `<div class="ft-card">
+ Aucun jeune joueur dans ton effectif.
+ </div>`);
+}
+
+function trainPlayer(id){
+ if(!sync())return;
+
+ let p=management.squad.find(x=>x.id===id);
+
+ if(!p||p.injury>0||
+ p.fitness<45||
+ training.individual[id]||
+ training.sessions>=3)return;
+
+ if(!confirm("Entrainer "+p.name+" ?"))return;
+
+ let factor=training.intensity==="high"?1.5:
+ training.intensity==="low"?.6:1;
+
+ p.fitness=clamp(
+ p.fitness-Math.round(8*factor),0,100);
+
+ let gain=progress(p,
+ (p.age<=23?.55:.30)*factor);
+
+ let injuryRisk=.01*factor;
+ if(p.fitness<60)injuryRisk*=4;
+
+ if(Math.random()<injuryRisk){
+  p.injury=rand(1,3);
+ }
+
+ training.individual[id]=true;
+ training.sessions++;
+ training.total++;
+
+ log("Individuel : "+p.name,
+ gain?"Note generale +1":"Seance effectuee");
+
+ save();
+
+ alert(gain?
+ p.name+" gagne 1 point de note !":
+ "Seance terminee.");
+
+ individual();
+}
+
+function history(){
+ panel.innerHTML=header("Historique")+`
+ <div class="ft-card">
+ <h2>${training.total} seances</h2>
+ </div>
+ `+(training.history.length?
+ training.history.map(h=>`
+ <div class="ft-card">
+ <div class="ft-muted">Journee ${h.round}</div>
+ <b>${esc(h.name)}</b>
+ <p>${esc(h.detail)}</p>
+ </div>`).join(""):
+ `<div class="ft-card">
+ Aucune seance effectuee.
+ </div>`);
+}
+
+panel.addEventListener("change",e=>{
+ if(e.target.id==="ftIntensity"){
+  training.intensity=e.target.value;
+  localStorage.setItem(TK,JSON.stringify(training));
+  program();
+ }
+});
+
+panel.addEventListener("click",e=>{
+ let b=e.target.closest("[data-ft]");
+ if(!b)return;
+
+ let act=b.dataset.ft;
+
+ if(act==="close"){panel.hidden=true;return;}
+ if(!sync())return;
+
+ if(act==="home")home();
+ if(act==="program")program();
+ if(act==="individual")individual();
+ if(act==="academy")academy();
+ if(act==="history")history();
+ if(act==="session")runSession(b.dataset.type);
+ if(act==="trainPlayer")trainPlayer(b.dataset.id);
+});
+
+launch.addEventListener("click",()=>{
+ if(!sync()){
+  alert("Ouvre d'abord Gestion dans ta carriere.");
+  return;
+ }
+ panel.hidden=false;
+ home();
+});
+
+document.querySelectorAll(".badge").forEach(el=>{
+ if(/ALPHA\s*0\.5/i.test(el.textContent)){
+  el.textContent="ALPHA 0.6";
+ }
+});
+
+document.title="FootSim Pro - Alpha 0.6";
+
+})();
+</script>
 </body>
 </html>
