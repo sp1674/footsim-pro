@@ -4927,5 +4927,876 @@ document.title="FootSim Pro - Alpha 0.8";
 
 })();
 </script>
+
+<script>
+/* FOOTSIM PRO - CENTRE DE FORMATION V0.9 */
+(function(){
+"use strict";
+
+const CK="footsim-career-v04";
+const MK="footsim-management-v05";
+const AK="footsim-academy-v09";
+
+let career,management,academy;
+
+function read(key){
+ try{
+  return JSON.parse(localStorage.getItem(key));
+ }catch(e){return null;}
+}
+
+function save(){
+ localStorage.setItem(AK,JSON.stringify(academy));
+}
+
+function saveBudget(){
+ localStorage.setItem(MK,JSON.stringify(management));
+ save();
+}
+
+function rand(a,b){
+ return Math.floor(Math.random()*(b-a+1))+a;
+}
+
+function clamp(n,a,b){
+ return Math.max(a,Math.min(b,n));
+}
+
+function money(n){
+ return Math.round(n).toLocaleString("fr-FR")+" €";
+}
+
+function esc(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",
+ '"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+const nations=[
+ {
+ nation:"France",flag:"🇫🇷",
+ first:["Lucas","Enzo","Hugo","Mathis","Theo"],
+ last:["Martin","Moreau","Bernard","Petit","Laurent"]
+ },
+ {
+ nation:"Bresil",flag:"🇧🇷",
+ first:["Gabriel","Joao","Pedro","Rafael","Mateus"],
+ last:["Silva","Santos","Costa","Oliveira","Souza"]
+ },
+ {
+ nation:"Espagne",flag:"🇪🇸",
+ first:["Pablo","Hugo","Daniel","Mario","Diego"],
+ last:["Garcia","Lopez","Torres","Ruiz","Moreno"]
+ },
+ {
+ nation:"Angleterre",flag:"🏴",
+ first:["Jack","Oliver","Harry","James","Noah"],
+ last:["Smith","Wilson","Brown","Taylor","Walker"]
+ },
+ {
+ nation:"Portugal",flag:"🇵🇹",
+ first:["Tiago","Diogo","Rui","Goncalo","Andre"],
+ last:["Pereira","Fernandes","Silva","Sousa","Ramos"]
+ },
+ {
+ nation:"Allemagne",flag:"🇩🇪",
+ first:["Lukas","Felix","Leon","Jonas","Max"],
+ last:["Muller","Schmidt","Weber","Fischer","Wagner"]
+ },
+ {
+ nation:"Senegal",flag:"🇸🇳",
+ first:["Moussa","Amadou","Ibrahima","Sadio","Cheikh"],
+ last:["Diallo","Diop","Sarr","Ndiaye","Fall"]
+ },
+ {
+ nation:"Argentine",flag:"🇦🇷",
+ first:["Mateo","Julian","Nicolas","Lautaro","Santiago"],
+ last:["Romero","Alvarez","Perez","Gomez","Martinez"]
+ }
+];
+
+const roles=[
+ "GB","DD","DC","DC","DG",
+ "MC","MC","MC","AD","BU","AG"
+];
+
+function pick(a){
+ return a[rand(0,a.length-1)];
+}
+
+function value(p){
+ let ageFactor=p.age<23?1.25:
+ p.age>30?0.65:1;
+
+ return Math.round(
+ Math.pow(Math.max(10,p.rating-40),2.7)
+ *900*ageFactor/10000)*10000;
+}
+
+function young(role,level){
+ let n=pick(nations);
+
+ let rating=rand(45,65)+level*2;
+
+ let potential=clamp(
+ rating+rand(8,28)+level*2,
+ rating,99);
+
+ return {
+ id:"academy-"+Date.now()+"-"+
+ Math.random().toString(36).slice(2,12),
+ name:pick(n.first)+" "+pick(n.last),
+ nation:n.nation,
+ flag:n.flag,
+ role:role||pick(roles),
+ age:rand(15,18),
+ rating:rating,
+ potential:potential,
+ fitness:100,
+ injury:0,
+ starter:false,
+ contract:0,
+ salary:0,
+ value:0
+ };
+}
+
+function news(title,detail){
+ academy.history.unshift({
+ title:title,
+ detail:detail,
+ season:career.season,
+ round:career.round
+ });
+
+ academy.history=academy.history.slice(0,100);
+}
+
+function init(){
+ academy={
+ club:career.club,
+ season:career.season,
+ round:career.round,
+ level:1,
+ players:[],
+ prospects:[],
+ promoted:[],
+ sessions:0,
+ recruited:0,
+ expenses:0,
+ history:[]
+ };
+
+ for(let i=0;i<18;i++){
+  academy.players.push(
+  young(roles[i%roles.length],1));
+ }
+
+ for(let i=0;i<5;i++){
+  academy.prospects.push(young(null,1));
+ }
+
+ news("Ouverture du centre",
+ "18 jeunes joueurs rejoignent la formation.");
+
+ save();
+}
+
+function progress(p,amount){
+ p.rating=Math.min(
+ p.potential,p.rating+amount);
+}
+
+function sync(){
+ career=read(CK);
+ management=read(MK);
+
+ if(!career||!management||
+ management.club!==career.club)return false;
+
+ if(management.season!==career.season||
+ management.round!==career.round)return false;
+
+ academy=read(AK);
+
+ if(!academy||
+ academy.club!==career.club||
+ academy.season>career.season||
+ (academy.season===career.season&&
+ academy.round>career.round)){
+  init();
+ }
+
+ if(academy.season<career.season){
+
+  let years=career.season-academy.season;
+
+  academy.players.forEach(p=>{
+   p.age+=years;
+  });
+
+  let departed=academy.players.filter(
+  p=>p.age>19);
+
+  academy.players=academy.players.filter(
+  p=>p.age<=19);
+
+  if(departed.length){
+   news("Departs du centre",
+   departed.length+
+   " joueur(s) ont depasse la limite d'age.");
+  }
+
+  for(let i=0;i<4;i++){
+   if(academy.players.length<24){
+    academy.players.push(
+    young(null,academy.level));
+   }
+  }
+
+  academy.prospects=Array.from(
+  {length:5},()=>young(null,academy.level));
+
+  academy.season=career.season;
+  academy.round=0;
+  academy.sessions=0;
+  academy.recruited=0;
+
+  news("Nouvelle generation",
+  "De nouveaux talents arrivent au centre.");
+ }
+
+ let elapsed=career.round-academy.round;
+
+ if(elapsed>0){
+
+  academy.players.forEach(p=>{
+
+   progress(p,elapsed*
+   (0.08+academy.level*0.04));
+
+   p.fitness=clamp(
+   p.fitness+elapsed*15,0,100);
+  });
+
+  let cost=elapsed*academy.level*25000;
+
+  management.budget-=cost;
+  academy.expenses+=cost;
+
+  academy.round=career.round;
+  academy.sessions=0;
+  academy.recruited=0;
+
+  saveBudget();
+
+ }else{
+  save();
+ }
+
+ return true;
+}
+
+function average(key){
+ if(!academy.players.length)return 0;
+
+ return academy.players.reduce(
+ (sum,p)=>sum+p[key],0)/
+ academy.players.length;
+}
+
+function recruitCost(p){
+ return Math.round(
+ (p.potential*2500+
+ p.rating*1000)/10000)*10000;
+}
+
+function upgradeCost(){
+ return academy.level*2000000;
+}
+
+const style=document.createElement("style");
+
+style.textContent=`
+#fpLaunch{
+ left:14px!important;
+ right:auto!important;
+ transform:none!important;
+ padding:13px 14px!important;
+}
+#faLaunch{
+ position:fixed;
+ bottom:195px;
+ right:14px;
+ z-index:902;
+ background:#22c55e;
+ color:#07150c;
+ border:0;
+ border-radius:30px;
+ padding:13px 18px;
+ font-weight:bold;
+ box-shadow:0 4px 20px #0006;
+}
+#faPanel{
+ position:fixed;
+ inset:0;
+ z-index:10005;
+ background:#090e16;
+ color:#f1f5f9;
+ overflow-y:auto;
+ padding:20px 14px 100px;
+ font-family:Arial,sans-serif;
+}
+#faPanel *{box-sizing:border-box}
+#faPanel h1{font-size:25px}
+#faPanel h2{font-size:19px}
+#faPanel button{
+ background:#22c55e;
+ color:#07150c;
+ border:0;
+ border-radius:10px;
+ padding:12px;
+ margin:4px 0;
+ font-size:13px;
+ font-weight:bold;
+}
+#faPanel button:disabled{opacity:.4}
+.fa-card{
+ background:#141e2c;
+ border:1px solid #263448;
+ border-radius:14px;
+ padding:14px;
+ margin:10px 0;
+}
+.fa-row{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:8px;
+}
+.fa-grid{
+ display:grid;
+ grid-template-columns:repeat(2,1fr);
+ gap:8px;
+}
+.fa-green{color:#22c55e}
+.fa-gold{color:#facc15}
+.fa-muted{color:#94a3b8;font-size:12px}
+.fa-full{width:100%}
+.fa-tabs{
+ display:flex;
+ gap:6px;
+ overflow-x:auto;
+ margin:12px 0;
+}
+#faPanel .fa-tabs button{
+ background:#1e293b;
+ color:white;
+ white-space:nowrap;
+}
+.fa-bar{
+ height:7px;
+ background:#334155;
+ border-radius:6px;
+ overflow:hidden;
+ margin:8px 0;
+}
+`;
+
+document.head.appendChild(style);
+
+const launch=document.createElement("button");
+launch.id="faLaunch";
+launch.textContent="🎓 Formation";
+document.body.appendChild(launch);
+
+const panel=document.createElement("section");
+panel.id="faPanel";
+panel.hidden=true;
+document.body.appendChild(panel);
+
+function header(title){
+ return `
+ <div class="fa-row">
+ <b class="fa-green">FOOTSIM PRO</b>
+ <button data-fa="close">Fermer</button>
+ </div>
+ <div class="fa-muted">
+ ALPHA 0.9 - CENTRE DE FORMATION
+ </div>
+ <h1>${title}</h1>
+ <div class="fa-tabs">
+ <button data-fa="home">Accueil</button>
+ <button data-fa="players">Jeunes</button>
+ <button data-fa="scout">Recrutement</button>
+ <button data-fa="training">Entrainement</button>
+ <button data-fa="facilities">Centre</button>
+ <button data-fa="promoted">Promus</button>
+ <button data-fa="history">Historique</button>
+ </div>`;
+}
+
+function stat(label,val){
+ return `
+ <div class="fa-card">
+ <div class="fa-muted">${label}</div>
+ <h2 class="fa-green">${val}</h2>
+ </div>`;
+}
+
+function playerCard(p,prospect=false){
+ return `
+ <div class="fa-card">
+ <div class="fa-row">
+ <div>
+ <h2>${p.flag} ${esc(p.name)}</h2>
+ <p class="fa-muted">
+ ${p.age} ans - ${p.role} -
+ ${esc(p.nation)}
+ </p>
+ </div>
+ <div>
+ <b class="fa-green">
+ ${p.rating.toFixed(1)}
+ </b>
+ <div class="fa-muted">Niveau</div>
+ </div>
+ </div>
+ <div class="fa-row">
+ <span>Potentiel</span>
+ <b class="fa-gold">${p.potential}/99</b>
+ </div>
+ <div class="fa-bar">
+ <div style="width:${p.potential}%;
+ height:100%;background:#facc15"></div>
+ </div>
+ ${p.potential>=90?
+ `<p class="fa-gold">⭐ Talent exceptionnel</p>`:
+ ""}
+ ${prospect?`
+ <p>Cout : ${money(recruitCost(p))}</p>
+ <button class="fa-full"
+ data-fa="recruit" data-id="${p.id}"
+ ${management.budget<recruitCost(p)||
+ academy.players.length>=24||
+ academy.recruited>=2?"disabled":""}>
+ Recruter
+ </button>
+ `:`
+ <p>Condition physique : ${p.fitness}%</p>
+ <button class="fa-full"
+ data-fa="promote" data-id="${p.id}"
+ ${p.age<16||
+ management.budget<100000||
+ management.squad.length>=30?"disabled":""}>
+ Promouvoir en equipe premiere
+ </button>
+ `}
+ </div>`;
+}
+
+function home(){
+ let best=academy.players.slice().sort(
+ (a,b)=>b.potential-a.potential).slice(0,3);
+
+ panel.innerHTML=header("Centre de formation")+`
+ <div class="fa-card">
+ <div style="font-size:48px">🎓</div>
+ <h1>${esc(teams[career.club].name)}</h1>
+ <p>Academie du club</p>
+ <p class="fa-green">
+ Saison ${career.season}/${career.season+1}
+ </p>
+ </div>
+ <div class="fa-grid">
+ ${stat("Jeunes joueurs",
+ academy.players.length+"/24")}
+ ${stat("Niveau du centre",
+ academy.level+"/5")}
+ ${stat("Niveau moyen",
+ average("rating").toFixed(1))}
+ ${stat("Potentiel moyen",
+ average("potential").toFixed(1))}
+ ${stat("Joueurs promus",
+ academy.promoted.length)}
+ ${stat("Budget du club",
+ money(management.budget))}
+ </div>
+ <h2>⭐ Les meilleurs potentiels</h2>
+ ${best.map(p=>playerCard(p)).join("")}`;
+}
+
+function playersPage(){
+ let list=academy.players.slice().sort(
+ (a,b)=>b.potential-a.potential);
+
+ panel.innerHTML=header("Equipe de jeunes")+`
+ <div class="fa-card">
+ <h2>${list.length}/24 joueurs</h2>
+ <p>Les jeunes quittent le centre
+ apres 19 ans.</p>
+ <p>Promotion possible des 16 ans.</p>
+ </div>
+ `+list.map(p=>playerCard(p)).join("");
+}
+
+function scoutPage(){
+ panel.innerHTML=header("Recrutement des jeunes")+`
+ <div class="fa-card">
+ <h2>Detection de talents</h2>
+ <p>Recrutements : ${academy.recruited}/2
+ cette journee</p>
+ <p>Maximum : 24 jeunes au centre.</p>
+ <button class="fa-full" data-fa="refresh"
+ ${management.budget<150000||
+ academy.lastScout===career.season+"-"+career.round?
+ "disabled":""}>
+ Nouvelle recherche - 150 000 €
+ </button>
+ </div>
+ `+academy.prospects.map(
+ p=>playerCard(p,true)).join("");
+}
+
+function trainingPage(){
+ panel.innerHTML=header("Entrainement des jeunes")+`
+ <div class="fa-card">
+ <h2>Programme de formation</h2>
+ <p>Seances : ${academy.sessions}/2</p>
+ <p>Condition moyenne :
+ ${average("fitness").toFixed(0)}%</p>
+ <p>Niveau moyen :
+ ${average("rating").toFixed(2)}</p>
+ </div>
+ <div class="fa-card">
+ <h2>⚽ Technique</h2>
+ <p>Ameliore le niveau des jeunes.</p>
+ <p>Cout : 50 000 €</p>
+ <button class="fa-full"
+ data-fa="train" data-kind="technical"
+ ${academy.sessions>=2||
+ management.budget<50000?"disabled":""}>
+ Lancer la seance
+ </button>
+ </div>
+ <div class="fa-card">
+ <h2>🏋️ Developpement individuel</h2>
+ <p>Progression renforcee.</p>
+ <p>Cout : 100 000 €</p>
+ <button class="fa-full"
+ data-fa="train" data-kind="individual"
+ ${academy.sessions>=2||
+ management.budget<100000?"disabled":""}>
+ Lancer la seance
+ </button>
+ </div>
+ <div class="fa-card">
+ <h2>💤 Recuperation</h2>
+ <p>+20 points de condition physique.</p>
+ <button class="fa-full"
+ data-fa="train" data-kind="recovery"
+ ${academy.sessions>=2?"disabled":""}>
+ Lancer la recuperation
+ </button>
+ </div>`;
+}
+
+function facilities(){
+ panel.innerHTML=header("Infrastructures")+`
+ <div class="fa-card">
+ <div style="font-size:48px">🏟️</div>
+ <h1 class="fa-green">
+ Niveau ${academy.level}/5
+ </h1>
+ <h2 class="fa-gold">
+ ${"⭐".repeat(academy.level)}
+ </h2>
+ <p>Un meilleur centre favorise
+ le recrutement et la progression.</p>
+ </div>
+ <div class="fa-card">
+ <h2>Ameliorer le centre</h2>
+ <p>${academy.level>=5?
+ "Niveau maximum atteint":
+ "Prochain niveau : "+(academy.level+1)}</p>
+ <p>Cout : ${money(upgradeCost())}</p>
+ <button class="fa-full" data-fa="upgrade"
+ ${academy.level>=5||
+ management.budget<upgradeCost()?
+ "disabled":""}>
+ Ameliorer les infrastructures
+ </button>
+ </div>
+ ${stat("Entretien par journee",
+ money(academy.level*25000))}
+ ${stat("Depenses cumulees",
+ money(academy.expenses))}
+ ${stat("Budget disponible",
+ money(management.budget))}`;
+}
+
+function promotedPage(){
+ panel.innerHTML=header("Joueurs promus")+`
+ <div class="fa-card">
+ <h2 class="fa-green">
+ ${academy.promoted.length} joueur(s)
+ </h2>
+ <p>Talents formes par le club.</p>
+ </div>
+ `+(academy.promoted.length?
+ academy.promoted.slice().reverse().map(p=>`
+ <div class="fa-card">
+ <h2>${p.flag} ${esc(p.name)}</h2>
+ <p>${p.role} - ${p.age} ans lors
+ de la promotion</p>
+ <p>Niveau initial :
+ ${p.rating.toFixed(1)}</p>
+ <p>Potentiel : ${p.potential}</p>
+ <p>Saison ${p.season}/${p.season+1}</p>
+ </div>`).join(""):
+ `<div class="fa-card">
+ Aucun joueur promu pour le moment.
+ </div>`);
+}
+
+function historyPage(){
+ panel.innerHTML=header("Historique")+
+ academy.history.map(n=>`
+ <div class="fa-card">
+ <div class="fa-muted">
+ Saison ${n.season} - Journee ${n.round}
+ </div>
+ <h2>${esc(n.title)}</h2>
+ <p>${esc(n.detail)}</p>
+ </div>`).join("");
+}
+
+panel.addEventListener("click",e=>{
+ let b=e.target.closest("[data-fa]");
+ if(!b)return;
+
+ let act=b.dataset.fa;
+
+ if(act==="close"){
+  panel.hidden=true;
+  return;
+ }
+
+ if(!sync()){
+  alert("Synchronisation en cours. Reessaie.");
+  return;
+ }
+
+ if(act==="home")home();
+ if(act==="players")playersPage();
+ if(act==="scout")scoutPage();
+ if(act==="training")trainingPage();
+ if(act==="facilities")facilities();
+ if(act==="promoted")promotedPage();
+ if(act==="history")historyPage();
+
+ if(act==="recruit"){
+  let p=academy.prospects.find(
+  x=>x.id===b.dataset.id);
+
+  if(!p||academy.players.length>=24||
+  academy.recruited>=2)return;
+
+  let cost=recruitCost(p);
+
+  if(management.budget<cost)return;
+
+  if(!confirm("Recruter "+p.name+
+  " pour "+money(cost)+" ?"))return;
+
+  management.budget-=cost;
+  academy.expenses+=cost;
+  academy.recruited++;
+
+  academy.players.push(p);
+
+  academy.prospects=academy.prospects.filter(
+  x=>x.id!==p.id);
+
+  news("Nouveau talent",
+  p.name+" rejoint le centre.");
+
+  saveBudget();
+  scoutPage();
+ }
+
+ if(act==="refresh"){
+  let key=career.season+"-"+career.round;
+
+  if(management.budget<150000||
+  academy.lastScout===key)return;
+
+  if(!confirm(
+  "Lancer une recherche pour 150 000 € ?"
+  ))return;
+
+  management.budget-=150000;
+  academy.expenses+=150000;
+  academy.lastScout=key;
+
+  academy.prospects=Array.from(
+  {length:5},()=>young(null,academy.level));
+
+  news("Rapport de recrutement",
+  "5 nouveaux talents detectes.");
+
+  saveBudget();
+  scoutPage();
+ }
+
+ if(act==="promote"){
+  let p=academy.players.find(
+  x=>x.id===b.dataset.id);
+
+  if(!p||p.age<16||
+  management.budget<100000||
+  management.squad.length>=30)return;
+
+  if(management.squad.some(
+  x=>x.id===p.id))return;
+
+  if(!confirm("Promouvoir "+p.name+
+  " pour 100 000 € ?"))return;
+
+  let pro={
+   ...p,
+   contract:3,
+   starter:false,
+   salary:Math.round(
+   Math.max(1000,p.rating*80)/100)*100,
+   fitness:100,
+   injury:0
+  };
+
+  pro.value=value(pro);
+
+  management.squad.push(pro);
+  management.budget-=100000;
+
+  academy.expenses+=100000;
+
+  academy.promoted.push({
+   ...pro,
+   season:career.season
+  });
+
+  academy.players=academy.players.filter(
+  x=>x.id!==p.id);
+
+  news("Premier contrat professionnel",
+  p.name+" rejoint l'equipe premiere.");
+
+  saveBudget();
+  playersPage();
+ }
+
+ if(act==="train"){
+  if(academy.sessions>=2||
+  !academy.players.length)return;
+
+  let kind=b.dataset.kind;
+
+  let cost=kind==="individual"?100000:
+  kind==="technical"?50000:0;
+
+  if(management.budget<cost)return;
+
+  management.budget-=cost;
+  academy.expenses+=cost;
+  academy.sessions++;
+
+  academy.players.forEach(p=>{
+
+   if(kind==="recovery"){
+    p.fitness=clamp(
+    p.fitness+20,0,100);
+    return;
+   }
+
+   if(p.fitness<40)return;
+
+   let gain=kind==="individual"?
+   0.35:0.18;
+
+   progress(p,gain*
+   (1+academy.level*0.15));
+
+   p.fitness=clamp(
+   p.fitness-8,0,100);
+  });
+
+  news("Seance de formation",
+  kind==="recovery"?
+  "Les jeunes recuperent.":
+  "Les jeunes poursuivent leur progression.");
+
+  saveBudget();
+  trainingPage();
+ }
+
+ if(act==="upgrade"){
+  let cost=upgradeCost();
+
+  if(academy.level>=5||
+  management.budget<cost)return;
+
+  if(!confirm(
+  "Ameliorer le centre pour "+
+  money(cost)+" ?"))return;
+
+  management.budget-=cost;
+  academy.expenses+=cost;
+  academy.level++;
+
+  news("Centre modernise",
+  "Niveau "+academy.level+"/5 atteint.");
+
+  saveBudget();
+  facilities();
+ }
+});
+
+launch.addEventListener("click",()=>{
+ if(!sync()){
+  alert("Ouvre Gestion dans ta carriere puis reessaie.");
+  return;
+ }
+
+ panel.hidden=false;
+ home();
+});
+
+setInterval(()=>{
+ try{
+  let c=read(CK);
+  let a=read(AK);
+
+  if(c&&a&&
+  (c.round!==a.round||
+  c.season!==a.season||
+  c.club!==a.club)){
+   sync();
+  }
+ }catch(e){
+  console.warn("Formation V0.9",e);
+ }
+},1500);
+
+document.querySelectorAll(".badge").forEach(el=>{
+ if(/ALPHA\s*0\.8/i.test(el.textContent)){
+  el.textContent="ALPHA 0.9";
+ }
+});
+
+document.title="FootSim Pro - Alpha 0.9";
+
+})();
+</script>
 </body>
 </html>
