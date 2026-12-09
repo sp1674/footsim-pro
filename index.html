@@ -1,0 +1,432 @@
+ <!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0b1018">
+<title>FootSim Pro</title>
+<style>
+*{box-sizing:border-box}
+:root{
+--bg:#0b1018;
+--card:#141c28;
+--green:#22c55e;
+--text:#f1f5f9;
+--muted:#94a3b8;
+--border:#263244;
+}
+body{
+margin:0;
+background:var(--bg);
+color:var(--text);
+font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+header{
+display:flex;
+align-items:center;
+justify-content:space-between;
+padding:20px;
+border-bottom:1px solid var(--border);
+}
+.logo{
+font-size:23px;
+font-weight:900;
+letter-spacing:-1px;
+}
+.logo span{color:var(--green)}
+.version{
+font-size:11px;
+color:var(--green);
+background:#163625;
+padding:7px 10px;
+border-radius:8px;
+}
+main{
+max-width:1000px;
+margin:auto;
+padding:20px 16px 110px;
+}
+.eyebrow{
+color:var(--green);
+font-size:11px;
+letter-spacing:2px;
+font-weight:700;
+}
+h1{font-size:29px;margin:12px 0}
+h2{font-size:20px;margin-top:28px}
+p{color:var(--muted);line-height:1.6}
+.hero{
+background:linear-gradient(135deg,#16452e,#10241e);
+border:1px solid #286743;
+padding:24px;
+border-radius:20px;
+margin:24px 0;
+}
+.hero h2{font-size:27px;margin:12px 0}
+button,select{font:inherit}
+button{cursor:pointer}
+.primary{
+border:0;
+background:var(--green);
+color:#07180d;
+font-weight:800;
+padding:15px 20px;
+border-radius:12px;
+width:100%;
+margin-top:10px;
+}
+.grid{
+display:grid;
+grid-template-columns:repeat(2,minmax(0,1fr));
+gap:12px;
+}
+.card{
+background:var(--card);
+border:1px solid var(--border);
+border-radius:16px;
+padding:17px;
+text-align:left;
+color:var(--text);
+min-width:0;
+}
+.card strong{display:block;margin:12px 0 6px}
+.card small{color:var(--muted);line-height:1.4}
+.emoji{font-size:27px}
+.stats{
+display:grid;
+grid-template-columns:repeat(3,minmax(0,1fr));
+gap:8px;
+}
+.stat{
+background:var(--card);
+border-radius:12px;
+padding:15px 5px;
+text-align:center;
+}
+.stat b{
+display:block;
+font-size:25px;
+color:var(--green);
+}
+.stat small{font-size:11px;color:var(--muted)}
+nav{
+position:fixed;
+bottom:0;
+left:0;
+right:0;
+display:flex;
+justify-content:space-around;
+background:#111925;
+border-top:1px solid var(--border);
+padding:12px 4px calc(12px + env(safe-area-inset-bottom));
+}
+nav button{
+border:0;
+background:none;
+color:var(--muted);
+font-size:11px;
+flex:1;
+}
+nav button span{
+display:block;
+font-size:23px;
+margin-bottom:5px;
+}
+nav button.active{color:var(--green)}
+.panel{
+background:var(--card);
+border:1px solid var(--border);
+padding:20px;
+border-radius:16px;
+margin-top:20px;
+}
+select{
+width:100%;
+padding:14px;
+border-radius:10px;
+background:var(--bg);
+color:var(--text);
+border:1px solid var(--border);
+margin:10px 0 18px;
+}
+label{font-size:13px;color:var(--muted)}
+.score{
+font-size:46px;
+font-weight:900;
+text-align:center;
+color:var(--green);
+padding:20px 0;
+}
+.center{text-align:center}
+[hidden]{display:none!important}
+@media(min-width:700px){
+.grid{grid-template-columns:repeat(3,1fr)}
+}
+</style>
+</head>
+<body>
+
+<header>
+<div class="logo">⚽ FOOT<span>SIM PRO</span></div>
+<div class="version">ALPHA 0.1</div>
+</header>
+
+<main>
+
+<section id="home">
+<div class="eyebrow">TABLEAU DE BORD</div>
+<h1>Bienvenue, Coach.</h1>
+<p>Écris ta propre histoire du football.</p>
+
+<div class="hero">
+<div class="eyebrow">FOOTSIM PRO</div>
+<h2>Le football.<br>À ta manière.</h2>
+<p>Simule des rencontres et prépare-toi à construire ta légende.</p>
+<button class="primary" onclick="showPage('match')">
+Lancer un match rapide →
+</button>
+</div>
+
+<h2>Ton activité</h2>
+<div class="stats">
+<div class="stat"><b id="played">0</b><small>Matchs joués</small></div>
+<div class="stat"><b id="goals">0</b><small>Buts marqués</small></div>
+<div class="stat"><b id="wins">0</b><small>Victoires domicile</small></div>
+</div>
+
+<h2>Modes de jeu</h2>
+<div class="grid">
+<button class="card" onclick="showPage('match')">
+<span class="emoji">⚽</span>
+<strong>Match rapide</strong>
+<small>Simule une rencontre</small>
+</button>
+<button class="card" onclick="coming('Mode carrière')">
+<span class="emoji">💼</span>
+<strong>Mode carrière</strong>
+<small>Prochainement</small>
+</button>
+<button class="card" onclick="coming('Championnats')">
+<span class="emoji">🏆</span>
+<strong>Championnats</strong>
+<small>Prochainement</small>
+</button>
+<button class="card" onclick="coming('Tournois')">
+<span class="emoji">🥇</span>
+<strong>Tournois</strong>
+<small>Prochainement</small>
+</button>
+<button class="card" onclick="coming('Transferts')">
+<span class="emoji">🔄</span>
+<strong>Transferts</strong>
+<small>Prochainement</small>
+</button>
+<button class="card" onclick="showPage('history')">
+<span class="emoji">📊</span>
+<strong>Historique</strong>
+<small>Consulte tes résultats</small>
+</button>
+</div>
+</section>
+
+<section id="match" hidden>
+<div class="eyebrow">SIMULATION</div>
+<h1>Match rapide</h1>
+<p>Choisis les deux équipes.</p>
+
+<div class="panel">
+<label for="team1">Équipe à domicile</label>
+<select id="team1"></select>
+<label for="team2">Équipe à l'extérieur</label>
+<select id="team2"></select>
+<button class="primary" onclick="simulate()">
+Simuler le match
+</button>
+</div>
+
+<div id="result" class="panel center" hidden>
+<div class="eyebrow">MATCH TERMINÉ</div>
+<h2 id="teams"></h2>
+<div class="score" id="score"></div>
+<p id="verdict"></p>
+</div>
+<p>Simulation expérimentale. Les notes des équipes sont fictives.</p>
+</section>
+
+<section id="history" hidden>
+<div class="eyebrow">STATISTIQUES</div>
+<h1>Historique</h1>
+<div id="historyList"></div>
+</section>
+
+<section id="future" hidden>
+<div class="eyebrow">EN DÉVELOPPEMENT</div>
+<h1 id="futureTitle"></h1>
+<div class="panel">
+<div class="emoji">🚧</div>
+<h2>Prochainement</h2>
+<p>Ce mode sera disponible dans une future version de FootSim Pro.</p>
+<button class="primary" onclick="showPage('home')">
+Retour à l'accueil
+</button>
+</div>
+</section>
+
+</main>
+
+<nav>
+<button id="nav-home" class="active" onclick="showPage('home')">
+<span>🏠</span>Accueil
+</button>
+<button id="nav-match" onclick="showPage('match')">
+<span>⚽</span>Match
+</button>
+<button id="nav-future" onclick="coming('Mode carrière')">
+<span>💼</span>Carrière
+</button>
+<button id="nav-history" onclick="showPage('history')">
+<span>📊</span>Historique
+</button>
+</nav>
+
+<script>
+const teams = [
+{name:"PSG",rating:88},
+{name:"Marseille",rating:79},
+{name:"Lyon",rating:77},
+{name:"Monaco",rating:80},
+{name:"Lille",rating:79},
+{name:"Nantes",rating:72},
+{name:"Real Madrid",rating:90},
+{name:"FC Barcelone",rating:88},
+{name:"Manchester City",rating:89},
+{name:"Liverpool",rating:88},
+{name:"Bayern Munich",rating:88},
+{name:"Inter Milan",rating:85},
+{name:"Arsenal",rating:86},
+{name:"Juventus",rating:82}
+];
+
+let history = [];
+try{
+const saved = JSON.parse(localStorage.getItem("footsim-history") || "[]");
+if(Array.isArray(saved)) history = saved;
+}catch(e){}
+
+const get = id => document.getElementById(id);
+
+teams.forEach((team,i)=>{
+["team1","team2"].forEach(id=>{
+const option = document.createElement("option");
+option.value = i;
+option.textContent = team.name;
+get(id).appendChild(option);
+});
+});
+
+get("team2").selectedIndex = 1;
+
+function showPage(page){
+["home","match","history","future"].forEach(id=>{
+get(id).hidden = id !== page;
+get("nav-"+id).classList.toggle("active",id===page);
+});
+if(page==="history") renderHistory();
+if(page==="home") updateStats();
+window.scrollTo(0,0);
+}
+
+function coming(title){
+get("futureTitle").textContent=title;
+showPage("future");
+}
+
+function poisson(mean){
+let count=0;
+let product=1;
+const limit=Math.exp(-mean);
+do{
+count++;
+product*=Math.random();
+}while(product>limit);
+return count-1;
+}
+
+function simulate(){
+const a=Number(get("team1").value);
+const b=Number(get("team2").value);
+
+if(a===b){
+alert("Choisis deux équipes différentes.");
+return;
+}
+
+const home=teams[a];
+const away=teams[b];
+const diff=home.rating-away.rating;
+
+const g1=poisson(Math.max(0.25,1.55+diff*0.045));
+const g2=poisson(Math.max(0.25,1.20-diff*0.045));
+
+get("result").hidden=false;
+get("teams").textContent=home.name+" — "+away.name;
+get("score").textContent=g1+" : "+g2;
+get("verdict").textContent=
+g1>g2?"Victoire de "+home.name:
+g2>g1?"Victoire de "+away.name:"Match nul";
+
+history.unshift({
+home:home.name,
+away:away.name,
+g1,g2,
+date:new Date().toLocaleDateString("fr-FR")
+});
+
+try{
+localStorage.setItem("footsim-history",JSON.stringify(history));
+}catch(e){}
+
+updateStats();
+get("result").scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+
+function updateStats(){
+get("played").textContent=history.length;
+get("goals").textContent=history.reduce((s,m)=>s+m.g1+m.g2,0);
+get("wins").textContent=history.filter(m=>m.g1>m.g2).length;
+}
+
+function renderHistory(){
+const list=get("historyList");
+list.replaceChildren();
+
+if(!history.length){
+const p=document.createElement("p");
+p.textContent="Aucun match joué pour le moment.";
+list.appendChild(p);
+return;
+}
+
+history.forEach(m=>{
+const card=document.createElement("div");
+card.className="panel center";
+
+const date=document.createElement("small");
+date.textContent=m.date;
+
+const title=document.createElement("h3");
+title.textContent=m.home+" — "+m.away;
+
+const score=document.createElement("div");
+score.className="score";
+score.textContent=m.g1+" : "+m.g2;
+
+card.append(date,title,score);
+list.appendChild(card);
+});
+}
+
+updateStats();
+</script>
+</body>
+</html>
