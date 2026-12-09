@@ -1833,6 +1833,28 @@ function poisson(lambda){
 function simulateGame(g){
  let h=club(g.home).rating;
  let a=club(g.away).rating;
+  
+try{
+ const management=JSON.parse(
+  localStorage.getItem("footsim-management-v05")
+ );
+ if(management&&management.club===career.club){
+  const xi=management.squad.filter(p=>p.starter);
+  const available=xi.filter(p=>p.injury===0);
+
+  let strength=available.reduce((sum,p)=>{
+   return sum+p.rating*(0.65+0.35*p.fitness/100);
+  },0)/11;
+
+  strength=Math.max(30,Math.min(99,strength));
+
+  if(g.home===career.club)h=strength;
+  if(g.away===career.club)a=strength;
+ }
+}catch(e){
+ console.warn("Gestion V0.5.1",e);
+}
+
  let lh=1.45*Math.exp((h-a)/45);
  let la=1.15*Math.exp((a-h)/45);
 
