@@ -2196,6 +2196,23 @@ function init(){
  };
  save();
 }
+  
+setInterval(()=>{
+ try{
+  const c=read(CAREER);
+  const m=read(KEY);
+
+  if(c&&(!m||
+   c.club!==m.club||
+   c.season!==m.season||
+   c.round!==m.round)){
+   sync();
+  }
+ }catch(e){
+  console.warn("Auto-sync V0.5.1",e);
+ }
+},1000);
+
 
 function sync(){
  career=read(CAREER);
