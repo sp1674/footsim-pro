@@ -2040,5 +2040,636 @@ document.title="FootSim Pro - Alpha 0.4";
 
 })();
 </script>
+  
+<script>
+/* FOOTSIM PRO - GESTION DU CLUB V0.5 */
+(function(){
+"use strict";
+
+const KEY="footsim-management-v05";
+const CAREER="footsim-career-v04";
+
+let data=null;
+let career=null;
+let filter="Tous";
+
+function read(key){
+ try{
+  return JSON.parse(localStorage.getItem(key));
+ }catch(e){return null;}
+}
+
+function save(){
+ try{
+  localStorage.setItem(KEY,JSON.stringify(data));
+ }catch(e){
+  alert("Erreur de sauvegarde.");
+ }
+}
+
+function esc(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",
+ '"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+function money(n){
+ return Math.round(n).toLocaleString("fr-FR")+" €";
+}
+
+function rand(a,b){
+ return Math.floor(Math.random()*(b-a+1))+a;
+}
+
+function pick(a){
+ return a[rand(0,a.length-1)];
+}
+
+const nations=[
+ ["France","🇫🇷",
+ ["Lucas","Hugo","Theo","Enzo","Mathis"],
+ ["Moreau","Bernard","Petit","Laurent","Roux"]],
+ ["Espagne","🇪🇸",
+ ["Diego","Pablo","Sergio","Javier","Marco"],
+ ["Alvarez","Garcia","Torres","Lopez","Ruiz"]],
+ ["Bresil","🇧🇷",
+ ["Gabriel","Joao","Pedro","Rafael","Bruno"],
+ ["Santos","Silva","Costa","Souza","Lima"]],
+ ["Angleterre","🏴",
+ ["Liam","James","Harry","Jack","Oliver"],
+ ["Wilson","Smith","Taylor","Brown","Walker"]],
+ ["Portugal","🇵🇹",
+ ["Tiago","Rui","Diogo","Andre","Goncalo"],
+ ["Silva","Pereira","Gomes","Ramos","Mendes"]],
+ ["Allemagne","🇩🇪",
+ ["Lukas","Felix","Leon","Jonas","Max"],
+ ["Muller","Weber","Fischer","Wagner","Koch"]]
+];
+
+const roles=[
+ "GB","DD","DC","DC","DG",
+ "MC","MC","MC","AD","BU","AG",
+ "GB","DC","MC","BU","AG","DD","MC"
+];
+
+function value(p){
+ let ageFactor=p.age<23?1.25:p.age>30?.65:1;
+ return Math.round(
+ Math.pow(Math.max(10,p.rating-40),2.7)
+ *900*ageFactor/10000
+ )*10000;
+}
+
+function player(role,level){
+ let n=pick(nations);
+ let rating=Math.max(48,
+ Math.min(94,level+rand(-7,5)));
+ let age=rand(18,34);
+ let p={
+ id:Date.now().toString(36)+
+ Math.random().toString(36).slice(2),
+ name:pick(n[2])+" "+pick(n[3]),
+ nation:n[0],
+ flag:n[1],
+ role:role,
+ age:age,
+ rating:rating,
+ potential:Math.min(99,rating+
+ rand(0,age<24?15:5)),
+ fitness:100,
+ injury:0,
+ contract:rand(2,5),
+ starter:false
+ };
+ p.salary=Math.round(
+ Math.pow(Math.max(10,rating-40),2)*12
+ /100)*100;
+ p.value=value(p);
+ return p;
+}
+
+function market(level){
+ return Array.from({length:24},()=>
+ player(pick(roles),level+rand(-10,6)));
+}
+
+function init(){
+ let team=teams[career.club];
+ let level=Number(team.rating)||75;
+
+ data={
+ club:career.club,
+ season:career.season,
+ round:career.round,
+ budget:Math.round(
+ Math.max(8,level-55)*1500000),
+ squad:roles.map((r,i)=>{
+ let p=player(r,level);
+ p.starter=i<11;
+ return p;
+ }),
+ market:market(level),
+ transactions:[]
+ };
+ save();
+}
+
+function sync(){
+ career=read(CAREER);
+ if(!career)return false;
+
+ data=read(KEY);
+
+ if(!data||data.club!==career.club||
+ career.season<data.season||
+ (career.season===data.season&&
+ career.round<data.round)){
+  init();
+ }
+
+ if(career.season>data.season){
+  let years=career.season-data.season;
+  data.squad.forEach(p=>{
+   p.age+=years;
+   p.contract=Math.max(0,p.contract-years);
+   p.value=value(p);
+  });
+  data.season=career.season;
+  data.round=0;
+  data.budget+=10000000;
+ }
+
+ let elapsed=career.round-data.round;
+
+ if(elapsed>0){
+  for(let i=0;i<elapsed;i++){
+   data.squad.forEach(p=>{
+    if(p.injury>0){
+     p.injury--;
+     p.fitness=Math.min(100,p.fitness+12);
+    }else if(p.starter){
+     p.fitness=Math.max(35,
+      p.fitness-rand(3,10));
+     if(Math.random()<.025){
+      p.injury=rand(1,4);
+     }
+     if(Math.random()<.06&&
+      p.rating<p.potential){
+      p.rating++;
+     }
+    }else{
+     p.fitness=Math.min(100,p.fitness+10);
+    }
+    p.value=value(p);
+   });
+
+   let wages=data.squad.reduce(
+    (s,p)=>s+p.salary,0);
+   data.budget+=350000-wages;
+  }
+  data.round=career.round;
+ }
+ save();
+ return true;
+}
+
+const css=document.createElement("style");
+css.textContent=`
+#fsManagement{
+ position:fixed;
+ inset:0;
+ z-index:10001;
+ background:#090e16;
+ color:#f1f5f9;
+ overflow-y:auto;
+ padding:20px 14px 100px;
+ font-family:Arial,sans-serif;
+}
+#fsManagement *{box-sizing:border-box}
+#fsManagement h1{font-size:25px}
+#fsManagement h2{font-size:19px}
+#fsManagement button{
+ background:#22c55e;
+ color:#07150c;
+ border:0;
+ border-radius:9px;
+ padding:12px;
+ margin:4px 0;
+ font-weight:bold;
+ font-size:13px;
+}
+#fsManagement button:disabled{opacity:.4}
+#fsManagement select{
+ width:100%;
+ padding:12px;
+ border-radius:9px;
+ background:#1e293b;
+ color:white;
+ font-size:16px;
+}
+.fm-card{
+ background:#141e2c;
+ border:1px solid #263448;
+ border-radius:14px;
+ padding:14px;
+ margin:10px 0;
+}
+.fm-green{color:#22c55e}
+.fm-muted{color:#94a3b8;font-size:12px}
+.fm-gold{color:#facc15}
+.fm-row{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:8px;
+}
+.fm-tabs{
+ display:flex;
+ gap:6px;
+ overflow-x:auto;
+ margin:12px 0;
+}
+#fsManagement .fm-tabs button{
+ background:#1e293b;
+ color:white;
+ white-space:nowrap;
+}
+.fm-full{width:100%}
+.fm-grid{
+ display:grid;
+ grid-template-columns:repeat(2,1fr);
+ gap:8px;
+}
+.fm-bar{
+ height:6px;
+ background:#334155;
+ border-radius:5px;
+ overflow:hidden;
+ margin:6px 0;
+}
+#fmLaunch{
+ position:fixed;
+ left:14px;
+ bottom:85px;
+ z-index:901;
+ background:#22c55e;
+ color:#07150c;
+ border:0;
+ border-radius:30px;
+ padding:13px 18px;
+ font-weight:bold;
+ box-shadow:0 4px 20px #0006;
+}
+`;
+document.head.appendChild(css);
+
+const launch=document.createElement("button");
+launch.id="fmLaunch";
+launch.textContent="💼 Gestion";
+document.body.appendChild(launch);
+
+const panel=document.createElement("section");
+panel.id="fsManagement";
+panel.hidden=true;
+document.body.appendChild(panel);
+
+function header(title){
+ return `
+ <div class="fm-row">
+ <b class="fm-green">FOOTSIM PRO</b>
+ <button data-fm="close">Fermer</button>
+ </div>
+ <div class="fm-muted">
+ ALPHA 0.5 - GESTION DU CLUB
+ </div>
+ <h1>${title}</h1>
+ <div class="fm-tabs">
+ <button data-fm="home">Accueil</button>
+ <button data-fm="squad">Effectif</button>
+ <button data-fm="market">Transferts</button>
+ <button data-fm="lineup">Composition</button>
+ <button data-fm="finance">Finances</button>
+ </div>`;
+}
+
+function wages(){
+ return data.squad.reduce((s,p)=>s+p.salary,0);
+}
+
+function starters(){
+ return data.squad.filter(p=>p.starter);
+}
+
+function average(){
+ let a=starters();
+ return a.length?Math.round(
+ a.reduce((s,p)=>s+p.rating,0)/a.length):0;
+}
+
+function home(){
+ let team=teams[data.club];
+ panel.innerHTML=header("Gestion du club")+`
+ <div class="fm-card">
+ <div class="fm-muted">TON CLUB</div>
+ <h1>${esc(team.name)}</h1>
+ <div class="fm-green">
+ Saison ${career.season}/${career.season+1}
+ </div>
+ </div>
+ <div class="fm-card">
+ <div class="fm-muted">BUDGET TRANSFERTS</div>
+ <h1 class="fm-green">${money(data.budget)}</h1>
+ <p>Masse salariale : ${money(wages())}/sem.</p>
+ </div>
+ <div class="fm-grid">
+ <div class="fm-card">
+ <div class="fm-muted">JOUEURS</div>
+ <h1>${data.squad.length}</h1>
+ </div>
+ <div class="fm-card">
+ <div class="fm-muted">NOTE DU XI</div>
+ <h1 class="fm-green">${average()}</h1>
+ </div>
+ <div class="fm-card">
+ <div class="fm-muted">TITULAIRES</div>
+ <h1>${starters().length}/11</h1>
+ </div>
+ <div class="fm-card">
+ <div class="fm-muted">BLESSES</div>
+ <h1>${data.squad.filter(p=>p.injury>0).length}</h1>
+ </div>
+ </div>
+ <div class="fm-card">
+ <b class="fm-green">✓ Sauvegarde automatique</b>
+ <p class="fm-muted">
+ Joueurs et finances fictifs.
+ </p>
+ </div>`;
+}
+
+function playerCard(p,mode){
+ return `
+ <div class="fm-card">
+ <div class="fm-row">
+ <div>
+ <b>${p.flag} ${esc(p.name)}</b>
+ <div class="fm-muted">
+ ${p.role} | ${p.age} ans | ${esc(p.nation)}
+ </div>
+ </div>
+ <div style="text-align:center">
+ <b class="fm-green" style="font-size:24px">
+ ${p.rating}</b>
+ <div class="fm-muted">Note</div>
+ </div>
+ <div style="text-align:center">
+ <b class="fm-gold" style="font-size:24px">
+ ${p.potential}</b>
+ <div class="fm-muted">Potentiel</div>
+ </div>
+ </div>
+ <p class="fm-green"><b>${money(p.value)}</b></p>
+ <div class="fm-muted">
+ Salaire : ${money(p.salary)}/sem.<br>
+ Contrat : ${p.contract} an(s)
+ </div>
+ ${mode!=="market"?`
+ <p class="fm-muted">
+ Condition physique : ${p.fitness}%
+ </p>
+ <div class="fm-bar">
+ <div style="width:${p.fitness}%;
+ height:100%;background:#22c55e"></div>
+ </div>
+ ${p.injury>0?`
+ <p style="color:#f87171">
+ Blesse : ${p.injury} journee(s)
+ </p>`:""}
+ <p>${p.starter?"🟢 Titulaire":"Remplacant"}</p>
+ `:""}
+ ${mode==="market"?`
+ <button class="fm-full"
+ data-fm="buy" data-id="${p.id}"
+ ${data.budget<p.value?"disabled":""}>
+ Recruter - ${money(p.value)}
+ </button>`:""}
+ ${mode==="squad"?`
+ <button class="fm-full"
+ data-fm="sell" data-id="${p.id}">
+ Vendre le joueur
+ </button>
+ <button class="fm-full"
+ data-fm="renew" data-id="${p.id}"
+ style="background:#334155;color:white">
+ Prolonger le contrat
+ </button>`:""}
+ ${mode==="lineup"?`
+ <button class="fm-full"
+ data-fm="toggle" data-id="${p.id}">
+ ${p.starter?"Mettre sur le banc":"Titulariser"}
+ </button>`:""}
+ </div>`;
+}
+
+function squad(){
+ panel.innerHTML=header("Mon effectif")+
+ `<p>${data.squad.length} joueurs sous contrat</p>`+
+ data.squad.map(p=>playerCard(p,"squad")).join("");
+}
+
+function transfer(){
+ let options=["Tous","GB","DEF","MIL","ATT"];
+ let list=data.market.filter(p=>{
+ if(filter==="Tous")return true;
+ if(filter==="GB")return p.role==="GB";
+ if(filter==="DEF")return ["DD","DC","DG"].includes(p.role);
+ if(filter==="MIL")return ["MC","MDC","MOC"].includes(p.role);
+ return ["AD","AG","BU"].includes(p.role);
+ });
+ panel.innerHTML=header("Marche des transferts")+`
+ <div class="fm-card">
+ <div class="fm-muted">BUDGET DISPONIBLE</div>
+ <h2 class="fm-green">${money(data.budget)}</h2>
+ </div>
+ <select id="fmFilter">
+ ${options.map(o=>`
+ <option ${o===filter?"selected":""}>${o}</option>
+ `).join("")}
+ </select>
+ <button class="fm-full" data-fm="refresh">
+ Actualiser le marche
+ </button>
+ <p class="fm-muted">${list.length} joueurs disponibles</p>
+ `+list.map(p=>playerCard(p,"market")).join("");
+}
+
+function lineup(){
+ panel.innerHTML=header("Composition")+`
+ <div class="fm-card">
+ <h2>${esc(career.formation)}</h2>
+ <p>Titulaires : ${starters().length}/11</p>
+ <p>Note moyenne : ${average()}</p>
+ <p class="fm-muted">
+ Selection manuelle des joueurs.
+ </p>
+ </div>
+ <h2>Onze titulaire</h2>
+ `+starters().map(p=>playerCard(p,"lineup")).join("")+
+ `<h2>Remplacants</h2>`+
+ data.squad.filter(p=>!p.starter)
+ .map(p=>playerCard(p,"lineup")).join("");
+}
+
+function finance(){
+ let total=data.squad.reduce((s,p)=>s+p.value,0);
+ panel.innerHTML=header("Finances")+`
+ <div class="fm-card">
+ <div class="fm-muted">BUDGET DISPONIBLE</div>
+ <h1 class="fm-green">${money(data.budget)}</h1>
+ <p>Masse salariale : ${money(wages())}/sem.</p>
+ <p>Valeur de l'effectif : ${money(total)}</p>
+ <p>Recette forfaitaire par journee : 350 000 €</p>
+ </div>
+ <h2>Historique des transactions</h2>
+ `+(data.transactions.length?
+ data.transactions.slice().reverse().map(t=>`
+ <div class="fm-card">
+ <b>${esc(t.type)} - ${esc(t.name)}</b>
+ <p style="color:${t.amount>0?"#22c55e":"#f87171"}">
+ ${t.amount>0?"+":""}${money(t.amount)}
+ </p>
+ </div>`).join(""):
+ `<div class="fm-card">Aucune transaction.</div>`);
+}
+
+function transaction(type,p,amount){
+ data.transactions.push({
+ type:type,name:p.name,amount:amount
+ });
+}
+
+panel.addEventListener("change",e=>{
+ if(e.target.id==="fmFilter"){
+  filter=e.target.value;
+  transfer();
+ }
+});
+
+panel.addEventListener("click",e=>{
+ let b=e.target.closest("[data-fm]");
+ if(!b)return;
+ let act=b.dataset.fm;
+ let id=b.dataset.id;
+
+ if(act==="close"){
+  panel.hidden=true;
+  return;
+ }
+
+ if(act==="home"){home();return;}
+ if(act==="squad"){squad();return;}
+ if(act==="market"){transfer();return;}
+ if(act==="lineup"){lineup();return;}
+ if(act==="finance"){finance();return;}
+
+ if(act==="buy"){
+  let p=data.market.find(x=>x.id===id);
+  if(!p||data.budget<p.value)return;
+  if(data.squad.length>=35){
+   alert("Effectif complet : 35 joueurs maximum.");
+   return;
+  }
+  if(!confirm("Recruter "+p.name+
+   " pour "+money(p.value)+" ?"))return;
+  data.budget-=p.value;
+  data.squad.push(p);
+  data.market=data.market.filter(x=>x.id!==id);
+  transaction("Achat",p,-p.value);
+  save();
+  transfer();
+  return;
+ }
+
+ if(act==="refresh"){
+  data.market=market(Number(
+   teams[data.club].rating)||75);
+  save();
+  transfer();
+  return;
+ }
+
+ let p=data.squad.find(x=>x.id===id);
+ if(!p)return;
+
+ if(act==="sell"){
+  if(data.squad.length<=11){
+   alert("Tu dois conserver au moins 11 joueurs.");
+   return;
+  }
+  if(!confirm("Vendre "+p.name+
+   " pour "+money(p.value)+" ?"))return;
+  data.budget+=p.value;
+  data.squad=data.squad.filter(x=>x.id!==id);
+  transaction("Vente",p,p.value);
+  p.starter=false;
+  data.market.push(p);
+  save();
+  squad();
+ }
+
+ if(act==="renew"){
+  let fee=p.salary*4;
+  if(data.budget<fee){
+   alert("Budget insuffisant.");
+   return;
+  }
+  if(p.contract>=5){
+   alert("Contrat deja au maximum.");
+   return;
+  }
+  if(!confirm("Prolonger de 2 ans pour "+
+   money(fee)+" ?"))return;
+  data.budget-=fee;
+  p.contract=Math.min(5,p.contract+2);
+  transaction("Prolongation",p,-fee);
+  save();
+  squad();
+ }
+
+ if(act==="toggle"){
+  if(!p.starter&&starters().length>=11){
+   alert("Retire d'abord un titulaire.");
+   return;
+  }
+  if(!p.starter&&p.injury>0){
+   alert("Ce joueur est blesse.");
+   return;
+  }
+  p.starter=!p.starter;
+  save();
+  lineup();
+ }
+});
+
+launch.addEventListener("click",()=>{
+ if(!sync()){
+  alert("Cree d'abord une carriere avec le bouton Carriere.");
+  return;
+ }
+ panel.hidden=false;
+ home();
+});
+
+document.querySelectorAll(".badge").forEach(el=>{
+ if(/ALPHA\s*0\.4/i.test(el.textContent)){
+  el.textContent="ALPHA 0.5";
+ }
+});
+
+document.title="FootSim Pro - Alpha 0.5";
+
+})();
+</script>
 </body>
 </html>
