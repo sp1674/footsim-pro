@@ -4126,5 +4126,806 @@ document.title="FootSim Pro - Alpha 0.7";
 
 })();
 </script>
+  
+<script>
+/* FOOTSIM PRO - COMPETITIONS V0.8 */
+(function(){
+"use strict";
+
+const CK="footsim-career-v04";
+const MK="footsim-management-v05";
+const TK="footsim-training-v06";
+const PK="footsim-competitions-v08";
+
+let career,management,data;
+
+function read(key){
+ try{
+  return JSON.parse(localStorage.getItem(key));
+ }catch(e){return null;}
+}
+
+function save(){
+ localStorage.setItem(PK,JSON.stringify(data));
+}
+
+function clamp(n,a,b){
+ return Math.max(a,Math.min(b,n));
+}
+
+function name(id){
+ return teams[id]?teams[id].name:"Club inconnu";
+}
+
+function rating(id){
+ return Number(teams[id].rating)||75;
+}
+
+function money(n){
+ return Math.round(n).toLocaleString("fr-FR")+" €";
+}
+
+function esc(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",
+ '"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+function shuffle(items){
+ let a=items.slice();
+ for(let i=a.length-1;i>0;i--){
+  let j=Math.floor(Math.random()*(i+1));
+  [a[i],a[j]]=[a[j],a[i]];
+ }
+ return a;
+}
+
+function unique(a){
+ return [...new Set(a)];
+}
+
+function competition(title,icon,ids,prize){
+ return {
+  title:title,
+  icon:icon,
+  entrants:shuffle(unique(ids)),
+  round:0,
+  history:[],
+  champion:null,
+  finished:false,
+  prize:prize
+ };
+}
+
+function createSeason(previous){
+ let all=teams.map((t,i)=>i);
+
+ let national=unique([
+ career.club,...career.league
+ ]);
+
+ let foreign=all.filter(id=>
+ teams[id].country!==teams[career.club].country
+ );
+
+ foreign.sort((a,b)=>rating(b)-rating(a));
+
+ let european=foreign.slice(0,7);
+
+ let eligible=previous?
+ previous.qualified:true;
+
+ if(eligible){
+  european.push(career.club);
+ }else{
+  european.push(foreign[7]??all.find(
+  id=>!european.includes(id)&&id!==career.club));
+ }
+
+ let cups={
+ national:competition(
+ "Coupe nationale","🏆",national,2000000),
+
+ european:competition(
+ "Coupe europeenne","🌍",european,5000000)
+ };
+
+ if(previous&&previous.leagueChampion!==null&&
+ previous.cupChampion!==null){
+
+  let rival=previous.cupChampion;
+
+  if(rival===previous.leagueChampion){
+   rival=previous.runnerUp;
+  }
+
+  if(rival!==null&&
+  rival!==previous.leagueChampion){
+   cups.supercup=competition(
+   "Supercoupe","🏅",
+   [previous.leagueChampion,rival],1000000);
+  }
+ }
+
+ return cups;
+}
+
+function standings(){
+ return career.table.slice().sort((a,b)=>
+ b.pts-a.pts||
+ (b.bp-b.bc)-(a.bp-a.bc)||
+ b.bp-a.bp);
+}
+
+function init(){
+ data={
+ club:career.club,
+ season:career.season,
+ lastRound:career.round,
+ cups:createSeason(null),
+ trophies:[],
+ archive:[],
+ revenue:0,
+ leagueRecorded:false,
+ qualified:true,
+ leagueChampion:null,
+ runnerUp:null,
+ cupChampion:null
+ };
+ save();
+}
+
+function addTrophy(title,icon,champion){
+ let exists=data.trophies.some(t=>
+ t.title===title&&t.season===data.season);
+
+ if(exists)return;
+
+ data.trophies.push({
+ title:title,
+ icon:icon,
+ season:data.season,
+ champion:champion
+ });
+}
+
+function recordLeague(){
+ if(data.leagueRecorded)return;
+
+ if(career.round<career.fixtures.length)return;
+
+ let table=standings();
+
+ if(!table.length)return;
+
+ data.leagueChampion=table[0].id;
+ data.runnerUp=table[1]?table[1].id:null;
+
+ let pos=table.findIndex(t=>
+ t.id===career.club)+1;
+
+ data.qualified=pos>0&&pos<=3;
+ data.leagueRecorded=true;
+
+ data.archive.push({
+ title:"Championnat",
+ season:data.season,
+ champion:table[0].id
+ });
+
+ if(table[0].id===career.club){
+  addTrophy("Championnat","🏆",career.club);
+ }
+
+ save();
+}
+
+function sync(){
+ career=read(CK);
+ management=read(MK);
+
+ if(!career||!management||
+ management.club!==career.club)return false;
+
+ if(management.round!==career.round||
+ management.season!==career.season)return false;
+
+ data=read(PK);
+
+ if(!data||data.club!==career.club||
+ data.season>career.season||
+ (data.season===career.season&&
+ data.lastRound>career.round)){
+  init();
+ }
+
+ if(data.season<career.season){
+  let next=createSeason(data);
+
+  data.season=career.season;
+  data.cups=next;
+  data.revenue=0;
+  data.leagueRecorded=false;
+  data.leagueChampion=null;
+  data.runnerUp=null;
+  data.cupChampion=null;
+ }
+
+ data.lastRound=career.round;
+ recordLeague();
+ save();
+ return true;
+}
+
+function strength(id){
+ let s=rating(id);
+
+ if(id!==career.club)return s;
+
+ let xi=management.squad.filter(p=>
+ p.starter&&p.injury===0);
+
+ if(xi.length){
+  s=xi.reduce((sum,p)=>
+  sum+p.rating*(0.65+0.35*p.fitness/100),0)/11;
+ }
+
+ let training=read(TK);
+
+ if(training&&training.club===career.club&&
+ training.season===career.season){
+  s+=(Number(training.cohesion??50)-50)*0.08;
+  s+=(Number(training.tactical??50)-50)*0.08;
+ }
+
+ return clamp(s,30,99);
+}
+
+function poisson(lambda){
+ let limit=Math.exp(-lambda);
+ let p=1;
+ let k=0;
+
+ do{
+  k++;
+  p*=Math.random();
+ }while(p>limit);
+
+ return k-1;
+}
+
+function match(home,away){
+ let h=strength(home);
+ let a=strength(away);
+
+ let lh=1.45*Math.exp((h-a)/45);
+ let la=1.15*Math.exp((a-h)/45);
+
+ let g1=poisson(lh);
+ let g2=poisson(la);
+
+ let extra=false;
+ let penalties=false;
+ let p1=0;
+ let p2=0;
+
+ if(g1===g2){
+  extra=true;
+  g1+=poisson(lh/3);
+  g2+=poisson(la/3);
+ }
+
+ if(g1===g2){
+  penalties=true;
+
+  for(let i=0;i<5;i++){
+   if(Math.random()<0.75)p1++;
+   if(Math.random()<0.75)p2++;
+  }
+
+  while(p1===p2){
+   if(Math.random()<0.75)p1++;
+   if(Math.random()<0.75)p2++;
+  }
+ }
+
+ let winner=g1>g2?home:
+ g2>g1?away:
+ p1>p2?home:away;
+
+ return {
+ home:home,
+ away:away,
+ g1:g1,
+ g2:g2,
+ extra:extra,
+ penalties:penalties,
+ p1:p1,
+ p2:p2,
+ winner:winner
+ };
+}
+
+function stage(n){
+ if(n===2)return "Finale";
+ if(n===4)return "Demi-finales";
+ if(n===8)return "Quarts de finale";
+ if(n===16)return "Huitiemes de finale";
+ return "Tour eliminatoire";
+}
+
+function reward(amount){
+ management.budget+=amount;
+ data.revenue+=amount;
+
+ localStorage.setItem(
+ MK,JSON.stringify(management));
+}
+
+function play(key){
+ if(!sync())return;
+
+ let cup=data.cups[key];
+
+ if(!cup||cup.finished)return;
+
+ let ids=cup.entrants.slice();
+
+ if(ids.length<2)return;
+
+ let results=[];
+ let winners=[];
+
+ let title=stage(ids.length);
+
+ let playerMatch=false;
+ let playerWin=false;
+
+ while(ids.length>1){
+  let h=ids.shift();
+  let a=ids.shift();
+
+  let m=match(h,a);
+
+  results.push(m);
+  winners.push(m.winner);
+
+  if(h===career.club||a===career.club){
+   playerMatch=true;
+   playerWin=m.winner===career.club;
+  }
+ }
+
+ if(ids.length){
+  winners.push(ids[0]);
+  results.push({
+   bye:ids[0],
+   winner:ids[0]
+  });
+ }
+
+ cup.history.push({
+ title:title,
+ matches:results
+ });
+
+ cup.entrants=winners;
+ cup.round++;
+
+ if(playerMatch&&playerWin){
+  reward(100000);
+ }
+
+ if(winners.length===1){
+  cup.finished=true;
+  cup.champion=winners[0];
+
+  data.archive.push({
+   title:cup.title,
+   season:data.season,
+   champion:cup.champion
+  });
+
+  if(key==="national"){
+   data.cupChampion=cup.champion;
+  }
+
+  if(cup.champion===career.club){
+   addTrophy(cup.title,cup.icon,career.club);
+   reward(cup.prize);
+  }
+ }
+
+ save();
+ cupPage(key);
+}
+
+const style=document.createElement("style");
+
+style.textContent=`
+#fpLaunch{
+ position:fixed;
+ bottom:195px;
+ left:50%;
+ transform:translateX(-50%);
+ z-index:902;
+ background:#22c55e;
+ color:#07150c;
+ border:0;
+ border-radius:30px;
+ padding:13px 20px;
+ font-weight:bold;
+ box-shadow:0 4px 20px #0006;
+ white-space:nowrap;
+}
+#fpPanel{
+ position:fixed;
+ inset:0;
+ z-index:10004;
+ background:#090e16;
+ color:#f1f5f9;
+ overflow-y:auto;
+ padding:20px 14px 100px;
+ font-family:Arial,sans-serif;
+}
+#fpPanel *{box-sizing:border-box}
+#fpPanel h1{font-size:25px}
+#fpPanel h2{font-size:19px}
+#fpPanel button{
+ background:#22c55e;
+ color:#07150c;
+ border:0;
+ border-radius:10px;
+ padding:12px;
+ margin:4px 0;
+ font-size:13px;
+ font-weight:bold;
+}
+#fpPanel button:disabled{opacity:.4}
+.fp-card{
+ background:#141e2c;
+ border:1px solid #263448;
+ border-radius:14px;
+ padding:14px;
+ margin:10px 0;
+}
+.fp-row{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:8px;
+}
+.fp-grid{
+ display:grid;
+ grid-template-columns:repeat(2,1fr);
+ gap:8px;
+}
+.fp-green{color:#22c55e}
+.fp-gold{color:#facc15}
+.fp-muted{color:#94a3b8;font-size:12px}
+.fp-full{width:100%}
+.fp-tabs{
+ display:flex;
+ gap:6px;
+ overflow-x:auto;
+ margin:12px 0;
+}
+#fpPanel .fp-tabs button{
+ background:#1e293b;
+ color:white;
+ white-space:nowrap;
+}
+.fp-match{
+ padding:12px 0;
+ border-bottom:1px solid #263448;
+}
+.fp-score{
+ color:#22c55e;
+ font-size:20px;
+ font-weight:bold;
+ white-space:nowrap;
+}
+`;
+
+document.head.appendChild(style);
+
+const launch=document.createElement("button");
+launch.id="fpLaunch";
+launch.textContent="🏆 Competitions";
+document.body.appendChild(launch);
+
+const panel=document.createElement("section");
+panel.id="fpPanel";
+panel.hidden=true;
+document.body.appendChild(panel);
+
+function header(title){
+ return `
+ <div class="fp-row">
+ <b class="fp-green">FOOTSIM PRO</b>
+ <button data-fp="close">Fermer</button>
+ </div>
+ <div class="fp-muted">
+ ALPHA 0.8 - COMPETITIONS
+ </div>
+ <h1>${title}</h1>
+ <div class="fp-tabs">
+ <button data-fp="home">Accueil</button>
+ <button data-fp="calendar">Calendrier</button>
+ <button data-fp="trophies">Trophees</button>
+ <button data-fp="archive">Historique</button>
+ </div>`;
+}
+
+function status(cup){
+ if(cup.finished){
+  return cup.champion===career.club?
+  "Champion !":"Terminee";
+ }
+
+ if(cup.entrants.includes(career.club)){
+  return "Qualifie";
+ }
+
+ return "Non qualifie ou elimine";
+}
+
+function home(){
+ let table=standings();
+
+ let pos=table.findIndex(t=>
+ t.id===career.club)+1;
+
+ panel.innerHTML=header("Mes competitions")+`
+ <div class="fp-card">
+ <h1>${esc(name(career.club))}</h1>
+ <p class="fp-green">
+ Saison ${career.season}/${career.season+1}
+ </p>
+ </div>
+ <div class="fp-grid">
+ <div class="fp-card">
+ <div class="fp-muted">Trophees remportes</div>
+ <h1 class="fp-gold">${data.trophies.length}</h1>
+ </div>
+ <div class="fp-card">
+ <div class="fp-muted">Primes des coupes</div>
+ <h2 class="fp-green">${money(data.revenue)}</h2>
+ </div>
+ </div>
+ <div class="fp-card">
+ <h2>🏆 Championnat</h2>
+ <p>Position actuelle : ${pos||"-"}</p>
+ <p>Journees : ${career.round}/
+ ${career.fixtures.length}</p>
+ <p>Top 3 : qualification europeenne</p>
+ <p class="fp-muted">
+ A jouer dans le module Carriere.
+ </p>
+ </div>
+ `+Object.entries(data.cups).map(([key,cup])=>`
+ <div class="fp-card">
+ <h2>${cup.icon} ${cup.title}</h2>
+ <p>${cup.finished?"Terminee":
+ stage(cup.entrants.length)}</p>
+ <p class="fp-green">${status(cup)}</p>
+ <button class="fp-full"
+ data-fp="cup" data-key="${key}">
+ Ouvrir la competition
+ </button>
+ </div>`).join("")+
+ (!data.cups.supercup?`
+ <div class="fp-card">
+ <h2>🏅 Supercoupe</h2>
+ <p>Disponible la saison suivante si les
+ vainqueurs du championnat et de la coupe
+ nationale sont connus.</p>
+ </div>`:"");
+}
+
+function result(m){
+ if(m.bye!==undefined){
+  return `
+  <div class="fp-match">
+  ${esc(name(m.bye))}
+  <span class="fp-green"> - Exempt</span>
+  </div>`;
+ }
+
+ return `
+ <div class="fp-match">
+ <div class="fp-row">
+ <span>${esc(name(m.home))}</span>
+ <span class="fp-score">
+ ${m.g1} - ${m.g2}
+ </span>
+ <span>${esc(name(m.away))}</span>
+ </div>
+ ${m.extra?`
+ <p class="fp-muted">
+ Apres prolongations
+ </p>`:""}
+ ${m.penalties?`
+ <p class="fp-gold">
+ Tirs au but : ${m.p1} - ${m.p2}
+ </p>`:""}
+ <p class="fp-green">
+ Qualifie : ${esc(name(m.winner))}
+ </p>
+ </div>`;
+}
+
+function cupPage(key){
+ let cup=data.cups[key];
+
+ if(!cup){home();return;}
+
+ panel.innerHTML=header(cup.icon+" "+cup.title)+`
+ <div class="fp-card">
+ <h2>${status(cup)}</h2>
+ <p>Prime de victoire finale :
+ ${money(cup.prize)}</p>
+ ${cup.finished?`
+ <h1 class="fp-gold">
+ 🏆 ${esc(name(cup.champion))}
+ </h1>`:`
+ <h2>${stage(cup.entrants.length)}</h2>
+ <p>${cup.entrants.length} clubs restants</p>
+ <button class="fp-full"
+ data-fp="play" data-key="${key}">
+ Jouer le prochain tour
+ </button>`}
+ </div>
+ `+(!cup.finished?`
+ <div class="fp-card">
+ <h2>Prochaines affiches</h2>
+ ${cup.entrants.map((id,i)=>
+ i%2===0?`
+ <div class="fp-match">
+ ${esc(name(id))}
+ ${cup.entrants[i+1]!==undefined?
+ " - "+esc(name(cup.entrants[i+1])):
+ " - Exempt"}
+ </div>`:"").join("")}
+ </div>`:"")+
+ cup.history.slice().reverse().map(r=>`
+ <div class="fp-card">
+ <h2>${r.title}</h2>
+ ${r.matches.map(result).join("")}
+ </div>`).join("");
+}
+
+function calendar(){
+ panel.innerHTML=header("Calendrier des coupes")+`
+ <div class="fp-card">
+ <h2>Championnat</h2>
+ <p>Prochaine journee : ${career.round+1}</p>
+ </div>
+ `+Object.entries(data.cups).map(([key,c])=>`
+ <div class="fp-card">
+ <h2>${c.icon} ${c.title}</h2>
+ <p>${c.finished?"Terminee":
+ stage(c.entrants.length)}</p>
+ <p>${status(c)}</p>
+ <button class="fp-full"
+ data-fp="cup" data-key="${key}">
+ Consulter
+ </button>
+ </div>`).join("")+`
+ <div class="fp-card">
+ <p class="fp-muted">
+ Les tours de coupe sont joues
+ manuellement, independamment
+ des journees du championnat.
+ </p>
+ </div>`;
+}
+
+function trophies(){
+ panel.innerHTML=header("Salle des trophees")+`
+ <div class="fp-card">
+ <div style="font-size:60px">🏆</div>
+ <h1 class="fp-gold">
+ ${data.trophies.length} titre(s)
+ </h1>
+ <p>Palmares du manager</p>
+ </div>
+ `+(data.trophies.length?
+ data.trophies.slice().reverse().map(t=>`
+ <div class="fp-card">
+ <div style="font-size:40px">${t.icon}</div>
+ <h2 class="fp-gold">${esc(t.title)}</h2>
+ <p>Saison ${t.season}/${t.season+1}</p>
+ <p>${esc(name(t.champion))}</p>
+ </div>`).join(""):
+ `<div class="fp-card">
+ Aucun trophee pour le moment.
+ </div>`);
+}
+
+function archive(){
+ panel.innerHTML=header("Historique des vainqueurs")+
+ (data.archive.length?
+ data.archive.slice().reverse().map(t=>`
+ <div class="fp-card">
+ <h2>${esc(t.title)}</h2>
+ <p>Saison ${t.season}/${t.season+1}</p>
+ <h2 class="fp-gold">
+ 🏆 ${esc(name(t.champion))}
+ </h2>
+ </div>`).join(""):
+ `<div class="fp-card">
+ Aucune competition terminee.
+ </div>`);
+}
+
+panel.addEventListener("click",e=>{
+ let b=e.target.closest("[data-fp]");
+
+ if(!b)return;
+
+ let act=b.dataset.fp;
+ let key=b.dataset.key;
+
+ if(act==="close"){
+  panel.hidden=true;
+  return;
+ }
+
+ if(!sync()){
+  alert("Synchronisation en cours. Reessaie.");
+  return;
+ }
+
+ if(act==="home")home();
+ if(act==="calendar")calendar();
+ if(act==="trophies")trophies();
+ if(act==="archive")archive();
+ if(act==="cup")cupPage(key);
+
+ if(act==="play"){
+  if(confirm("Simuler ce tour de coupe ?")){
+   play(key);
+  }
+ }
+});
+
+launch.addEventListener("click",()=>{
+ if(!sync()){
+  alert("Ouvre Gestion dans ta carriere puis reessaie.");
+  return;
+ }
+
+ panel.hidden=false;
+ home();
+});
+
+setInterval(()=>{
+ try{
+  let c=read(CK);
+  let d=read(PK);
+
+  if(c&&d&&
+  (c.round!==d.lastRound||
+  c.season!==d.season||
+  c.club!==d.club)){
+   sync();
+  }
+ }catch(e){
+  console.warn("Competitions V0.8",e);
+ }
+},1500);
+
+document.querySelectorAll(".badge").forEach(el=>{
+ if(/ALPHA\s*0\.7/i.test(el.textContent)){
+  el.textContent="ALPHA 0.8";
+ }
+});
+
+document.title="FootSim Pro - Alpha 0.8";
+
+})();
+</script>
 </body>
 </html>
