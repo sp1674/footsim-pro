@@ -5794,5 +5794,986 @@ document.title="FootSim Pro - Alpha 0.9";
 
 })();
 </script>
+  
+<script>
+/* FOOTSIM PRO - STAFF V0.10 */
+(function(){
+"use strict";
+
+const CK="footsim-career-v04";
+const MK="footsim-management-v05";
+const TK="footsim-training-v06";
+const AK="footsim-academy-v09";
+const SK="footsim-staff-v010";
+
+let career,management,staff;
+
+function read(key){
+ try{
+  return JSON.parse(localStorage.getItem(key));
+ }catch(e){return null;}
+}
+
+function save(){
+ localStorage.setItem(SK,JSON.stringify(staff));
+}
+
+function saveBudget(){
+ localStorage.setItem(MK,JSON.stringify(management));
+ save();
+}
+
+function rand(a,b){
+ return Math.floor(Math.random()*(b-a+1))+a;
+}
+
+function clamp(n,a,b){
+ return Math.max(a,Math.min(b,n));
+}
+
+function money(n){
+ return Math.round(n).toLocaleString("fr-FR")+" €";
+}
+
+function esc(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",
+ '"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+const roles=[
+ {id:"assistant",name:"Entraineur adjoint",icon:"👔"},
+ {id:"fitness",name:"Preparateur physique",icon:"🏋️"},
+ {id:"scout",name:"Recruteur",icon:"🔎"},
+ {id:"doctor",name:"Medecin",icon:"🩺"},
+ {id:"analyst",name:"Analyste tactique",icon:"📊"}
+];
+
+const first=[
+ "Laurent","David","Thomas","Marco",
+ "Pablo","Julien","Antonio","Daniel",
+ "Nicolas","Patrick","Miguel","Eric",
+ "Bruno","Carlos","Vincent","Philippe"
+];
+
+const last=[
+ "Martin","Moreau","Bernard","Silva",
+ "Garcia","Costa","Lopez","Laurent",
+ "Petit","Dubois","Rossi","Santos",
+ "Fernandes","Robert","Pereira","Durand"
+];
+
+function role(id){
+ return roles.find(r=>r.id===id)||roles[0];
+}
+
+function pick(a){
+ return a[rand(0,a.length-1)];
+}
+
+function employee(id,level){
+ let rating=clamp(level+rand(-12,12),40,99);
+
+ return {
+ id:"staff-"+Date.now()+"-"+
+ Math.random().toString(36).slice(2,12),
+ name:pick(first)+" "+pick(last),
+ role:id,
+ age:rand(32,64),
+ rating:rating,
+ salary:Math.round(
+ (rating*rating*0.9)/100)*100,
+ contract:rand(2,4)
+ };
+}
+
+function market(){
+ let list=[];
+
+ roles.forEach(r=>{
+  for(let i=0;i<4;i++){
+   list.push(employee(r.id,rand(55,87)));
+  }
+ });
+
+ return list;
+}
+
+function news(title,detail){
+ staff.history.unshift({
+ title:title,
+ detail:detail,
+ season:career.season,
+ round:career.round
+ });
+
+ staff.history=staff.history.slice(0,100);
+}
+
+function init(){
+ let level=Number(teams[career.club].rating)||75;
+
+ staff={
+ club:career.club,
+ season:career.season,
+ round:career.round,
+ employees:roles.map(r=>
+ employee(r.id,level-8)),
+ market:market(),
+ history:[],
+ expenses:0,
+ wagesPaid:0,
+ reports:[],
+ lastReport:"",
+ lastMarket:""
+ };
+
+ news("Staff technique constitue",
+ "Cinq membres rejoignent le club.");
+
+ save();
+}
+
+function quality(id){
+ let list=staff.employees.filter(
+ p=>p.role===id);
+
+ if(!list.length)return 0;
+
+ return Math.max(...list.map(p=>p.rating));
+}
+
+function wages(){
+ return staff.employees.reduce(
+ (sum,p)=>sum+p.salary,0);
+}
+
+function average(){
+ if(!staff.employees.length)return 0;
+
+ return staff.employees.reduce(
+ (sum,p)=>sum+p.rating,0)/
+ staff.employees.length;
+}
+
+function hireCost(p){
+ return p.salary*20;
+}
+
+function fireCost(p){
+ return p.salary*12*p.contract;
+}
+
+function renewCost(p){
+ return p.salary*8;
+}
+
+function applyBenefits(elapsed){
+ let physical=quality("fitness");
+ let doctor=quality("doctor");
+ let assistant=quality("assistant");
+ let analyst=quality("analyst");
+
+ management.squad.forEach(p=>{
+
+  if(physical>0){
+   p.fitness=clamp(
+   p.fitness+
+   Math.floor(physical/20)*elapsed,
+   0,100);
+  }
+
+  if(p.injury>0&&doctor>0){
+   for(let i=0;i<elapsed;i++){
+    if(Math.random()<doctor/200){
+     p.injury=Math.max(0,p.injury-1);
+    }
+   }
+  }
+ });
+
+ let training=read(TK);
+
+ if(training&&
+ training.club===career.club&&
+ training.season===career.season){
+
+  training.cohesion=clamp(
+  Number(training.cohesion||50)+
+  Math.floor(assistant/35)*elapsed,
+  0,100);
+
+  training.tactical=clamp(
+  Number(training.tactical||50)+
+  Math.floor(analyst/35)*elapsed,
+  0,100);
+
+  localStorage.setItem(
+  TK,JSON.stringify(training));
+ }
+}
+
+function sync(){
+ career=read(CK);
+ management=read(MK);
+
+ if(!career||!management||
+ management.club!==career.club||
+ management.season!==career.season||
+ management.round!==career.round){
+  return false;
+ }
+
+ staff=read(SK);
+
+ if(!staff||
+ staff.club!==career.club||
+ staff.season>career.season||
+ (staff.season===career.season&&
+ staff.round>career.round)){
+  init();
+ }
+
+ if(staff.season<career.season){
+
+  let years=career.season-staff.season;
+
+  staff.employees.forEach(p=>{
+   p.age+=years;
+   p.contract-=years;
+  });
+
+  let expired=staff.employees.filter(
+  p=>p.contract<=0);
+
+  staff.employees=staff.employees.filter(
+  p=>p.contract>0);
+
+  staff.season=career.season;
+  staff.round=0;
+  staff.market=market();
+  staff.lastMarket="";
+  staff.lastReport="";
+
+  if(expired.length){
+   news("Fin de contrats",
+   expired.length+
+   " membre(s) ont quitte le club.");
+  }
+
+  news("Nouvelle saison",
+  "Le staff prepare la nouvelle saison.");
+ }
+
+ let elapsed=career.round-staff.round;
+
+ if(elapsed>0){
+
+  let cost=wages()*elapsed;
+
+  management.budget-=cost;
+  staff.expenses+=cost;
+  staff.wagesPaid+=cost;
+
+  applyBenefits(elapsed);
+
+  staff.round=career.round;
+
+  news("Salaires du personnel",
+  money(cost)+" verses au staff.");
+
+  saveBudget();
+
+ }else{
+  save();
+ }
+
+ return true;
+}
+
+const style=document.createElement("style");
+
+style.textContent=`
+#fcLaunch,#fmLaunch,#ftLaunch,
+#fdLaunch,#fpLaunch,#faLaunch{
+ display:none!important;
+}
+
+#fsmLaunch{
+ position:fixed;
+ bottom:85px;
+ left:50%;
+ transform:translateX(-50%);
+ z-index:950;
+ background:#22c55e;
+ color:#07150c;
+ border:0;
+ border-radius:30px;
+ padding:15px 24px;
+ font-size:14px;
+ font-weight:bold;
+ white-space:nowrap;
+ box-shadow:0 4px 20px #0008;
+}
+
+#fsmMenu,#fstPanel{
+ position:fixed;
+ inset:0;
+ background:#090e16;
+ color:#f1f5f9;
+ overflow-y:auto;
+ padding:20px 14px 100px;
+ font-family:Arial,sans-serif;
+}
+
+#fsmMenu{z-index:10006}
+#fstPanel{z-index:10007}
+
+#fsmMenu[hidden],
+#fstPanel[hidden]{
+ display:none!important;
+}
+
+#fsmMenu *,#fstPanel *{
+ box-sizing:border-box;
+}
+
+#fsmMenu h1,#fstPanel h1{
+ font-size:25px;
+}
+
+#fstPanel h2{font-size:18px}
+
+#fsmMenu button,#fstPanel button{
+ background:#22c55e;
+ color:#07150c;
+ border:0;
+ border-radius:10px;
+ padding:12px;
+ margin:4px 0;
+ font-size:13px;
+ font-weight:bold;
+}
+
+#fstPanel button:disabled{
+ opacity:.4;
+}
+
+.fs10-card{
+ background:#141e2c;
+ border:1px solid #263448;
+ border-radius:14px;
+ padding:14px;
+ margin:10px 0;
+}
+
+.fs10-grid{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;
+}
+
+.fs10-row{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:8px;
+}
+
+.fs10-muted{
+ color:#94a3b8;
+ font-size:12px;
+}
+
+.fs10-green{color:#22c55e}
+.fs10-gold{color:#facc15}
+.fs10-full{width:100%}
+
+.fs10-tabs{
+ display:flex;
+ overflow-x:auto;
+ gap:6px;
+ margin:12px 0;
+}
+
+#fstPanel .fs10-tabs button{
+ background:#1e293b;
+ color:white;
+ white-space:nowrap;
+}
+
+#fsmMenu .fs10-module{
+ background:#141e2c;
+ border:1px solid #263448;
+ color:white;
+ padding:22px 8px;
+ min-height:110px;
+ width:100%;
+ font-size:15px;
+}
+
+.fs10-bar{
+ height:7px;
+ border-radius:5px;
+ background:#334155;
+ overflow:hidden;
+ margin:8px 0;
+}
+`;
+
+document.head.appendChild(style);
+
+const launch=document.createElement("button");
+launch.id="fsmLaunch";
+launch.textContent="☰ Menu du manager";
+document.body.appendChild(launch);
+
+const menu=document.createElement("section");
+menu.id="fsmMenu";
+menu.hidden=true;
+document.body.appendChild(menu);
+
+const panel=document.createElement("section");
+panel.id="fstPanel";
+panel.hidden=true;
+document.body.appendChild(panel);
+
+const modules=[
+ {id:"fcLaunch",name:"Carriere",icon:"🏆"},
+ {id:"fmLaunch",name:"Gestion",icon:"💼"},
+ {id:"ftLaunch",name:"Entrainement",icon:"🏋️"},
+ {id:"fdLaunch",name:"Direction",icon:"🏟️"},
+ {id:"fpLaunch",name:"Competitions",icon:"🥇"},
+ {id:"faLaunch",name:"Formation",icon:"🎓"},
+ {id:"staff",name:"Staff",icon:"👔"}
+];
+
+function showMenu(){
+ menu.innerHTML=`
+ <div class="fs10-row">
+ <b class="fs10-green">FOOTSIM PRO</b>
+ <button data-module="close">Fermer</button>
+ </div>
+ <p class="fs10-muted">ALPHA 0.10</p>
+ <h1>Menu du manager</h1>
+ <p>Choisis ton espace de gestion.</p>
+ <div class="fs10-grid">
+ ${modules.map(m=>`
+ <button class="fs10-module"
+ data-module="${m.id}">
+ <div style="font-size:30px">${m.icon}</div>
+ <div style="margin-top:8px">${m.name}</div>
+ ${m.id==="staff"?
+ '<small class="fs10-green">NOUVEAU</small>':""}
+ </button>`).join("")}
+ </div>`;
+
+ menu.hidden=false;
+}
+
+launch.addEventListener("click",showMenu);
+
+menu.addEventListener("click",e=>{
+ let b=e.target.closest("[data-module]");
+ if(!b)return;
+
+ let id=b.dataset.module;
+
+ menu.hidden=true;
+
+ if(id==="close")return;
+
+ if(id==="staff"){
+  if(!sync()){
+   alert("Ouvre Gestion dans ta carriere puis reessaie.");
+   return;
+  }
+
+  panel.hidden=false;
+  home();
+  return;
+ }
+
+ let target=document.getElementById(id);
+
+ if(target)target.click();
+ else alert("Module indisponible.");
+});
+
+function header(title){
+ return `
+ <div class="fs10-row">
+ <b class="fs10-green">FOOTSIM PRO</b>
+ <button data-fst="close">Fermer</button>
+ </div>
+ <p class="fs10-muted">
+ ALPHA 0.10 - STAFF TECHNIQUE
+ </p>
+ <h1>${title}</h1>
+ <div class="fs10-tabs">
+ <button data-fst="home">Accueil</button>
+ <button data-fst="employees">Personnel</button>
+ <button data-fst="market">Marche</button>
+ <button data-fst="reports">Recrutement</button>
+ <button data-fst="benefits">Bonus</button>
+ <button data-fst="finance">Finances</button>
+ <button data-fst="history">Historique</button>
+ </div>`;
+}
+
+function stat(label,val){
+ return `
+ <div class="fs10-card">
+ <div class="fs10-muted">${label}</div>
+ <h2 class="fs10-green">${val}</h2>
+ </div>`;
+}
+
+function home(){
+ panel.innerHTML=header("Staff technique")+`
+ <div class="fs10-card">
+ <div style="font-size:45px">👔</div>
+ <h1>${esc(teams[career.club].name)}</h1>
+ <p>Direction du personnel</p>
+ <p class="fs10-green">
+ Saison ${career.season}/${career.season+1}
+ </p>
+ </div>
+ <div class="fs10-grid">
+ ${stat("Personnel",staff.employees.length+"/15")}
+ ${stat("Qualite moyenne",average().toFixed(1)+"/99")}
+ ${stat("Salaires par journee",money(wages()))}
+ ${stat("Budget du club",money(management.budget))}
+ </div>
+ <h2>Les departements du club</h2>
+ ${roles.map(r=>`
+ <div class="fs10-card">
+ <div class="fs10-row">
+ <b>${r.icon} ${r.name}</b>
+ <b class="fs10-green">
+ ${quality(r.id)}/99
+ </b>
+ </div>
+ <div class="fs10-bar">
+ <div style="width:${quality(r.id)}%;
+ height:100%;background:#22c55e"></div>
+ </div>
+ <p class="fs10-muted">
+ ${staff.employees.filter(
+ p=>p.role===r.id).length} membre(s)
+ </p>
+ </div>`).join("")}`;
+}
+
+function employeeCard(p,onMarket){
+ let r=role(p.role);
+
+ return `
+ <div class="fs10-card">
+ <div class="fs10-row">
+ <div>
+ <h2>${r.icon} ${esc(p.name)}</h2>
+ <p class="fs10-muted">
+ ${r.name} - ${p.age} ans
+ </p>
+ </div>
+ <h2 class="fs10-green">${p.rating}</h2>
+ </div>
+ <p>Competence : ${p.rating}/99</p>
+ <div class="fs10-bar">
+ <div style="width:${p.rating}%;
+ height:100%;background:#22c55e"></div>
+ </div>
+ <p>Salaire : ${money(p.salary)}/journee</p>
+ <p>Contrat : ${p.contract} saison(s)</p>
+ ${onMarket?`
+ <p>Prime de signature :
+ ${money(hireCost(p))}</p>
+ <button class="fs10-full"
+ data-fst="hire" data-id="${p.id}"
+ ${staff.employees.length>=15||
+ staff.employees.filter(x=>x.role===p.role).length>=3||
+ management.budget<hireCost(p)?
+ "disabled":""}>
+ Recruter
+ </button>`:`
+ <button class="fs10-full"
+ data-fst="renew" data-id="${p.id}"
+ ${p.contract>=5||
+ management.budget<renewCost(p)?
+ "disabled":""}>
+ Prolonger - ${money(renewCost(p))}
+ </button>
+ <button class="fs10-full"
+ style="background:#ef4444;color:white"
+ data-fst="fire" data-id="${p.id}"
+ ${management.budget<fireCost(p)?
+ "disabled":""}>
+ Licencier - ${money(fireCost(p))}
+ </button>`}
+ </div>`;
+}
+
+function employeesPage(){
+ panel.innerHTML=header("Mon personnel")+`
+ <div class="fs10-card">
+ <h2>${staff.employees.length}/15 membres</h2>
+ <p>Maximum 3 membres par specialite.</p>
+ </div>
+ `+staff.employees.map(
+ p=>employeeCard(p,false)).join("");
+}
+
+let filter="all";
+
+function marketPage(){
+ let list=staff.market.filter(
+ p=>filter==="all"||p.role===filter);
+
+ panel.innerHTML=header("Marche du personnel")+`
+ <div class="fs10-card">
+ <h2>${staff.market.length} candidats</h2>
+ <p>Budget : ${money(management.budget)}</p>
+ <button data-fst="refresh"
+ ${management.budget<100000||
+ staff.lastMarket===career.season+"-"+career.round?
+ "disabled":""}>
+ Actualiser - 100 000 €
+ </button>
+ </div>
+ <div class="fs10-tabs">
+ <button data-fst="filter" data-id="all">
+ Tous
+ </button>
+ ${roles.map(r=>`
+ <button data-fst="filter"
+ data-id="${r.id}">${r.icon} ${r.name}</button>
+ `).join("")}
+ </div>
+ `+list.map(p=>employeeCard(p,true)).join("");
+}
+
+function benefitsPage(){
+ let q=quality;
+
+ panel.innerHTML=header("Bonus du staff")+`
+ <div class="fs10-card">
+ <h2>👔 Entraineurs adjoints</h2>
+ <p>+${Math.floor(q("assistant")/35)}
+ points de cohesion par journee.</p>
+ </div>
+ <div class="fs10-card">
+ <h2>🏋️ Preparateurs physiques</h2>
+ <p>+${Math.floor(q("fitness")/20)}
+ points de condition physique par journee.</p>
+ </div>
+ <div class="fs10-card">
+ <h2>🩺 Medecins</h2>
+ <p>${(q("doctor")/2).toFixed(1)} %
+ de chance de reduire une blessure
+ d'une journee supplementaire.</p>
+ </div>
+ <div class="fs10-card">
+ <h2>📊 Analystes tactiques</h2>
+ <p>+${Math.floor(q("analyst")/35)}
+ points de preparation tactique par journee.</p>
+ </div>
+ <div class="fs10-card">
+ <h2>🔎 Recruteurs</h2>
+ <p>Competence : ${q("scout")}/99.</p>
+ <p>Permet d'obtenir des rapports sur
+ les joueurs du marche des transferts.</p>
+ </div>
+ <p class="fs10-muted">
+ Le meilleur membre de chaque specialite
+ determine le bonus du departement.
+ Les bonus tactiques et collectifs necessitent
+ un module Entrainement initialise.
+ </p>`;
+}
+
+function reportsPage(){
+ panel.innerHTML=header("Rapports de recrutement")+`
+ <div class="fs10-card">
+ <h2>🔎 Mission de recrutement</h2>
+ <p>Competence du recruteur :
+ ${quality("scout")}/99</p>
+ <p>Analyse de joueurs disponibles
+ sur le marche des transferts.</p>
+ <p>Cout : 75 000 €</p>
+ <button class="fs10-full" data-fst="report"
+ ${quality("scout")===0||
+ management.budget<75000||
+ staff.lastReport===career.season+"-"+career.round?
+ "disabled":""}>
+ Lancer une mission
+ </button>
+ </div>
+ `+staff.reports.map(r=>`
+ <div class="fs10-card">
+ <p class="fs10-muted">
+ Saison ${r.season} - Journee ${r.round}
+ </p>
+ <h2>${esc(r.name)}</h2>
+ <p>${r.age} ans - ${esc(r.role)}</p>
+ <p>Niveau : ${r.rating.toFixed(1)}</p>
+ <p>Potentiel estime :
+ ${r.low} - ${r.high}</p>
+ <p>Valeur : ${money(r.value)}</p>
+ <p class="fs10-green">${esc(r.advice)}</p>
+ </div>`).join("");
+}
+
+function financePage(){
+ panel.innerHTML=header("Finances du staff")+`
+ <div class="fs10-grid">
+ ${stat("Salaires par journee",money(wages()))}
+ ${stat("Salaires verses",money(staff.wagesPaid))}
+ ${stat("Depenses cumulees",money(staff.expenses))}
+ ${stat("Budget disponible",money(management.budget))}
+ </div>
+ <h2>Repartition des salaires</h2>
+ ${roles.map(r=>`
+ <div class="fs10-card fs10-row">
+ <b>${r.icon} ${r.name}</b>
+ <b class="fs10-green">
+ ${money(staff.employees.filter(
+ p=>p.role===r.id).reduce(
+ (sum,p)=>sum+p.salary,0))}
+ </b>
+ </div>`).join("")}`;
+}
+
+function historyPage(){
+ panel.innerHTML=header("Historique du staff")+
+ staff.history.map(n=>`
+ <div class="fs10-card">
+ <p class="fs10-muted">
+ Saison ${n.season} - Journee ${n.round}
+ </p>
+ <h2>${esc(n.title)}</h2>
+ <p>${esc(n.detail)}</p>
+ </div>`).join("");
+}
+
+panel.addEventListener("click",e=>{
+ let b=e.target.closest("[data-fst]");
+ if(!b)return;
+
+ let act=b.dataset.fst;
+
+ if(act==="close"){
+  panel.hidden=true;
+  return;
+ }
+
+ if(!sync()){
+  alert("Synchronisation en cours. Reessaie.");
+  return;
+ }
+
+ if(act==="home")home();
+ if(act==="employees")employeesPage();
+ if(act==="market")marketPage();
+ if(act==="reports")reportsPage();
+ if(act==="benefits")benefitsPage();
+ if(act==="finance")financePage();
+ if(act==="history")historyPage();
+
+ if(act==="filter"){
+  filter=b.dataset.id;
+  marketPage();
+ }
+
+ if(act==="hire"){
+  let p=staff.market.find(
+  x=>x.id===b.dataset.id);
+
+  if(!p||staff.employees.length>=15||
+  staff.employees.filter(
+  x=>x.role===p.role).length>=3)return;
+
+  let cost=hireCost(p);
+
+  if(management.budget<cost)return;
+
+  if(!confirm("Recruter "+p.name+
+  " pour "+money(cost)+" ?"))return;
+
+  management.budget-=cost;
+  staff.expenses+=cost;
+  staff.employees.push(p);
+
+  staff.market=staff.market.filter(
+  x=>x.id!==p.id);
+
+  news("Nouveau membre du staff",
+  p.name+" rejoint le club.");
+
+  saveBudget();
+  marketPage();
+ }
+
+ if(act==="fire"){
+  let p=staff.employees.find(
+  x=>x.id===b.dataset.id);
+
+  if(!p)return;
+
+  let cost=fireCost(p);
+
+  if(management.budget<cost)return;
+
+  if(!confirm("Licencier "+p.name+
+  " pour "+money(cost)+" ?"))return;
+
+  management.budget-=cost;
+  staff.expenses+=cost;
+
+  staff.employees=staff.employees.filter(
+  x=>x.id!==p.id);
+
+  news("Depart du personnel",
+  p.name+" quitte le club.");
+
+  saveBudget();
+  employeesPage();
+ }
+
+ if(act==="renew"){
+  let p=staff.employees.find(
+  x=>x.id===b.dataset.id);
+
+  if(!p||p.contract>=5)return;
+
+  let cost=renewCost(p);
+
+  if(management.budget<cost)return;
+
+  if(!confirm("Prolonger "+p.name+
+  " pour "+money(cost)+" ?"))return;
+
+  management.budget-=cost;
+  staff.expenses+=cost;
+  p.contract++;
+
+  news("Prolongation de contrat",
+  p.name+" prolonge d'une saison.");
+
+  saveBudget();
+  employeesPage();
+ }
+
+ if(act==="refresh"){
+  let key=career.season+"-"+career.round;
+
+  if(management.budget<100000||
+  staff.lastMarket===key)return;
+
+  if(!confirm(
+  "Actualiser le marche pour 100 000 € ?"
+  ))return;
+
+  management.budget-=100000;
+  staff.expenses+=100000;
+  staff.market=market();
+  staff.lastMarket=key;
+
+  news("Marche actualise",
+  "20 nouveaux candidats disponibles.");
+
+  saveBudget();
+  marketPage();
+ }
+
+ if(act==="report"){
+  let key=career.season+"-"+career.round;
+  let q=quality("scout");
+
+  if(!q||management.budget<75000||
+  staff.lastReport===key)return;
+
+  let candidates=Array.isArray(management.market)?
+  management.market.filter(p=>
+  Number.isFinite(p.rating)&&
+  Number.isFinite(p.potential)):[ ];
+
+  if(!candidates.length){
+   alert("Aucun joueur disponible a observer.");
+   return;
+  }
+
+  if(!confirm(
+  "Lancer une mission pour 75 000 € ?"
+  ))return;
+
+  let selected=candidates.slice().sort(
+  (a,b)=>
+  (b.potential-b.rating)-
+  (a.potential-a.rating)
+  ).slice(0,Math.min(3,candidates.length));
+
+  let uncertainty=Math.max(
+  1,Math.round((100-q)/5));
+
+  let reports=selected.map(p=>({
+   name:p.name,
+   role:p.role,
+   age:p.age,
+   rating:p.rating,
+   low:clamp(
+   p.potential-uncertainty,p.rating,99),
+   high:clamp(
+   p.potential+uncertainty,p.rating,99),
+   value:Number(p.value)||0,
+   advice:p.potential>=85?
+   "Fort potentiel de developpement":
+   "Joueur a suivre",
+   season:career.season,
+   round:career.round
+  }));
+
+  management.budget-=75000;
+  staff.expenses+=75000;
+  staff.lastReport=key;
+
+  staff.reports=reports.concat(
+  staff.reports).slice(0,30);
+
+  news("Mission terminee",
+  reports.length+" joueurs observes.");
+
+  saveBudget();
+  reportsPage();
+ }
+});
+
+setInterval(()=>{
+ try{
+  let c=read(CK);
+  let s=read(SK);
+
+  if(c&&s&&
+  (c.round!==s.round||
+  c.season!==s.season||
+  c.club!==s.club)){
+   sync();
+  }
+ }catch(e){
+  console.warn("Staff V0.10",e);
+ }
+},1500);
+
+document.querySelectorAll(".badge").forEach(el=>{
+ if(/ALPHA\s*0\.9/i.test(el.textContent)){
+  el.textContent="ALPHA 0.10";
+ }
+});
+
+document.title="FootSim Pro - Alpha 0.10";
+
+})();
+</script>
 </body>
 </html>
