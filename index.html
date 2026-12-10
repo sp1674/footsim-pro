@@ -1891,6 +1891,200 @@ try{
  let lh=1.45*Math.exp((h-a)/45);
  let la=1.15*Math.exp((a-h)/45);
 
+/* TACTIQUES AVANCEES V0.11 */
+try{
+ const advanced=JSON.parse(
+ localStorage.getItem("footsim-tactics-v011"));
+
+ if(advanced&&
+ advanced.club===career.club&&
+ (g.home===career.club||
+ g.away===career.club)){
+
+  const s=advanced.settings;
+
+  let atk=1;
+  let def=1;
+
+  /* Mentalite */
+  switch(s.mentality){
+   case "veryDefensive":
+    atk*=0.76;
+    def*=0.78;
+    break;
+   case "defensive":
+    atk*=0.88;
+    def*=0.88;
+    break;
+   case "attacking":
+    atk*=1.14;
+    def*=1.10;
+    break;
+   case "veryAttacking":
+    atk*=1.27;
+    def*=1.23;
+    break;
+  }
+
+  /* Pressing */
+  switch(s.pressing){
+   case "low":
+    atk*=0.96;
+    def*=1.03;
+    break;
+   case "high":
+    atk*=1.06;
+    def*=0.96;
+    break;
+   case "intense":
+    atk*=1.10;
+    def*=0.94;
+    break;
+  }
+
+  /* Bloc defensif */
+  switch(s.block){
+   case "low":
+    atk*=0.94;
+    def*=0.90;
+    break;
+   case "high":
+    atk*=1.08;
+    def*=1.09;
+    break;
+  }
+
+  /* Largeur et rythme */
+  const width=Math.max(0,Math.min(
+  100,Number(s.width??50)));
+
+  const tempo=Math.max(0,Math.min(
+  100,Number(s.tempo??50)));
+
+  atk*=1+(width-50)*0.001;
+  atk*=1+(tempo-50)*0.002;
+  def*=1+(tempo-50)*0.001;
+
+  /* Style de passes */
+  if(s.passing==="short"){
+   atk*=1.03;
+   def*=0.97;
+  }
+
+  if(s.passing==="long"){
+   atk*=1.05;
+   def*=1.04;
+  }
+
+  /* Marquage */
+  if(s.marking==="individual"){
+   def*=0.96;
+   atk*=0.98;
+  }
+
+  /* Transitions */
+  if(s.transition==="counter"){
+   atk*=1.06;
+  }
+
+  if(s.transition==="possession"){
+   def*=0.95;
+   atk*=0.98;
+  }
+
+  /* Piege du hors-jeu */
+  if(s.offside){
+   if(s.block==="high"){
+    def*=0.94;
+   }else{
+    def*=1.07;
+   }
+  }
+
+  /* Consignes individuelles */
+  const squadData=JSON.parse(
+  localStorage.getItem(
+  "footsim-management-v05"));
+
+  if(squadData&&
+  squadData.club===career.club){
+
+   const xi=squadData.squad.filter(
+   p=>p.starter&&p.injury===0);
+
+   xi.forEach(p=>{
+
+    const instruction=
+    (s.instructions||{})[p.id];
+
+    switch(instruction){
+
+     case "attack":
+      atk+=0.012;
+      def+=0.008;
+      break;
+
+     case "defend":
+      def-=0.012;
+      atk-=0.005;
+      break;
+
+     case "support":
+      atk+=0.006;
+      def-=0.004;
+      break;
+
+     case "playmaker":
+      atk+=0.015;
+      break;
+
+     case "wide":
+      atk+=width>=60?0.012:0.004;
+      break;
+
+     case "sweeper":
+      def+=s.block==="high"?
+      -0.025:0.015;
+      break;
+
+     case "safe":
+      def-=0.01;
+      break;
+    }
+   });
+
+   /* Bonus du capitaine */
+   const captain=xi.find(
+   p=>p.id===s.captain);
+
+   if(captain){
+    atk*=1.02;
+    def*=0.98;
+   }
+  }
+
+  /* Equilibrage */
+  atk=Math.max(0.65,Math.min(1.45,atk));
+  def=Math.max(0.65,Math.min(1.45,def));
+
+  if(Number.isFinite(atk)&&
+  Number.isFinite(def)){
+
+   if(g.home===career.club){
+    lh*=atk;
+    la*=def;
+   }else{
+    la*=atk;
+    lh*=def;
+   }
+  }
+ }
+}catch(e){
+ console.warn("Tactiques V0.11",e);
+}
+/* FIN TACTIQUES AVANCEES V0.11 */
+
+
  let isHome=g.home===career.club;
  let isAway=g.away===career.club;
 
@@ -2283,6 +2477,53 @@ function sync(){
     }else if(p.starter){
      p.fitness=Math.max(35,
       p.fitness-rand(3,10));
+      
+/* FATIGUE TACTIQUE V0.11 */
+try{
+ const advanced=JSON.parse(
+ localStorage.getItem(
+ "footsim-tactics-v011"));
+
+ if(advanced&&
+ advanced.club===career.club&&
+ advanced.settings){
+
+  const s=advanced.settings;
+
+  let extraFatigue=0;
+
+  if(s.pressing==="high"){
+   extraFatigue+=2;
+  }
+
+  if(s.pressing==="intense"){
+   extraFatigue+=4;
+  }
+
+  const tempo=Math.max(0,Math.min(
+  100,Number(s.tempo??50)));
+
+  if(tempo>=70){
+   extraFatigue+=1;
+  }
+
+  if(tempo>=90){
+   extraFatigue+=1;
+  }
+
+  if(s.marking==="individual"){
+   extraFatigue+=1;
+  }
+
+  p.fitness=Math.max(
+  35,p.fitness-extraFatigue);
+ }
+}catch(e){
+ console.warn("Fatigue V0.11",e);
+}
+/* FIN FATIGUE TACTIQUE V0.11 */
+
+
      if(Math.random()<.025){
       p.injury=rand(1,4);
      }
@@ -4397,6 +4638,186 @@ function match(home,away){
 
  let lh=1.45*Math.exp((h-a)/45);
  let la=1.15*Math.exp((a-h)/45);
+
+/* TACTIQUES COMPETITIONS V0.11 */
+try{
+ const advanced=read(
+ "footsim-tactics-v011");
+
+ if(advanced&&
+ advanced.club===career.club&&
+ advanced.settings&&
+ (home===career.club||
+ away===career.club)){
+
+  const s=advanced.settings;
+
+  let atk=1;
+  let def=1;
+
+  /* Mentalite */
+  switch(s.mentality){
+   case "veryDefensive":
+    atk*=0.76;
+    def*=0.78;
+    break;
+   case "defensive":
+    atk*=0.88;
+    def*=0.88;
+    break;
+   case "attacking":
+    atk*=1.14;
+    def*=1.10;
+    break;
+   case "veryAttacking":
+    atk*=1.27;
+    def*=1.23;
+    break;
+  }
+
+  /* Pressing */
+  switch(s.pressing){
+   case "low":
+    atk*=0.96;
+    def*=1.03;
+    break;
+   case "high":
+    atk*=1.06;
+    def*=0.96;
+    break;
+   case "intense":
+    atk*=1.10;
+    def*=0.94;
+    break;
+  }
+
+  /* Bloc defensif */
+  if(s.block==="low"){
+   atk*=0.94;
+   def*=0.90;
+  }
+
+  if(s.block==="high"){
+   atk*=1.08;
+   def*=1.09;
+  }
+
+  /* Largeur et rythme */
+  const width=Math.max(0,Math.min(
+  100,Number(s.width??50)));
+
+  const tempo=Math.max(0,Math.min(
+  100,Number(s.tempo??50)));
+
+  atk*=1+(width-50)*0.001;
+  atk*=1+(tempo-50)*0.002;
+  def*=1+(tempo-50)*0.001;
+
+  /* Style de passes */
+  if(s.passing==="short"){
+   atk*=1.03;
+   def*=0.97;
+  }
+
+  if(s.passing==="long"){
+   atk*=1.05;
+   def*=1.04;
+  }
+
+  /* Marquage */
+  if(s.marking==="individual"){
+   def*=0.96;
+   atk*=0.98;
+  }
+
+  /* Transitions */
+  if(s.transition==="counter"){
+   atk*=1.06;
+  }
+
+  if(s.transition==="possession"){
+   def*=0.95;
+   atk*=0.98;
+  }
+
+  /* Hors-jeu */
+  if(s.offside){
+   def*=s.block==="high"?
+   0.94:1.07;
+  }
+
+  /* Consignes individuelles */
+  const xi=management.squad.filter(
+  p=>p.starter&&p.injury===0);
+
+  xi.forEach(p=>{
+
+   const instruction=
+   (s.instructions||{})[p.id];
+
+   switch(instruction){
+
+    case "attack":
+     atk+=0.012;
+     def+=0.008;
+     break;
+
+    case "defend":
+     def-=0.012;
+     atk-=0.005;
+     break;
+
+    case "support":
+     atk+=0.006;
+     def-=0.004;
+     break;
+
+    case "playmaker":
+     atk+=0.015;
+     break;
+
+    case "wide":
+     atk+=width>=60?0.012:0.004;
+     break;
+
+    case "sweeper":
+     def+=s.block==="high"?
+     -0.025:0.015;
+     break;
+
+    case "safe":
+     def-=0.01;
+     break;
+   }
+  });
+
+  /* Capitaine */
+  if(xi.some(p=>p.id===s.captain)){
+   atk*=1.02;
+   def*=0.98;
+  }
+
+  /* Equilibrage */
+  atk=Math.max(0.65,Math.min(1.45,atk));
+  def=Math.max(0.65,Math.min(1.45,def));
+
+  if(Number.isFinite(atk)&&
+  Number.isFinite(def)){
+
+   if(home===career.club){
+    lh*=atk;
+    la*=def;
+   }else{
+    la*=atk;
+    lh*=def;
+   }
+  }
+ }
+}catch(e){
+ console.warn("Competitions V0.11",e);
+}
+/* FIN TACTIQUES COMPETITIONS V0.11 */
+
 
  let g1=poisson(lh);
  let g2=poisson(la);
@@ -6772,6 +7193,869 @@ document.querySelectorAll(".badge").forEach(el=>{
 });
 
 document.title="FootSim Pro - Alpha 0.10";
+
+})();
+</script>
+  
+<script>
+/* FOOTSIM PRO - TACTIQUES V0.11 */
+(function(){
+"use strict";
+
+const CK="footsim-career-v04";
+const MK="footsim-management-v05";
+const XK="footsim-tactics-v011";
+
+let career,management,data;
+
+function read(key){
+ try{
+  return JSON.parse(localStorage.getItem(key));
+ }catch(e){return null;}
+}
+
+function save(){
+ localStorage.setItem(XK,JSON.stringify(data));
+}
+
+function esc(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",
+ '"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+function defaults(){
+ return {
+ mentality:"balanced",
+ pressing:"medium",
+ block:"medium",
+ width:50,
+ tempo:50,
+ passing:"mixed",
+ marking:"zonal",
+ transition:"balanced",
+ offside:false,
+ captain:"",
+ penalty:"",
+ freeKick:"",
+ corner:"",
+ instructions:{}
+ };
+}
+
+function sync(){
+ career=read(CK);
+ management=read(MK);
+
+ if(!career||!management||
+ management.club!==career.club){
+  return false;
+ }
+
+ data=read(XK);
+
+ if(!data||
+ data.club!==career.club||
+ data.season>career.season||
+ (data.season===career.season&&
+ data.round>career.round)){
+
+  data={
+   club:career.club,
+   season:career.season,
+   round:career.round,
+   settings:defaults(),
+   plans:[],
+   history:[]
+  };
+ }
+
+ data.season=career.season;
+ data.round=career.round;
+
+ let ids=management.squad.map(p=>p.id);
+
+ ["captain","penalty","freeKick","corner"]
+ .forEach(k=>{
+  if(!ids.includes(data.settings[k])){
+   data.settings[k]="";
+  }
+ });
+
+ Object.keys(data.settings.instructions)
+ .forEach(id=>{
+  if(!ids.includes(id)){
+   delete data.settings.instructions[id];
+  }
+ });
+
+ save();
+ return true;
+}
+
+const style=document.createElement("style");
+
+style.textContent=`
+#fxPanel{
+ position:fixed;
+ inset:0;
+ z-index:10008;
+ background:#090e16;
+ color:#f1f5f9;
+ overflow-y:auto;
+ padding:20px 14px 100px;
+ font-family:Arial,sans-serif;
+}
+
+#fxPanel[hidden]{display:none!important}
+
+#fxPanel *{box-sizing:border-box}
+
+#fxPanel h1{font-size:25px}
+#fxPanel h2{font-size:18px}
+
+#fxPanel button{
+ background:#22c55e;
+ color:#07150c;
+ border:0;
+ border-radius:10px;
+ padding:12px;
+ margin:4px 0;
+ font-size:13px;
+ font-weight:bold;
+}
+
+#fxPanel button:disabled{opacity:.4}
+
+#fxPanel select,#fxPanel input[type=text]{
+ width:100%;
+ padding:12px;
+ border:1px solid #334155;
+ border-radius:8px;
+ background:#0f172a;
+ color:white;
+ font-size:16px;
+ margin:8px 0;
+}
+
+#fxPanel input[type=range]{
+ width:100%;
+ accent-color:#22c55e;
+}
+
+.fx-card{
+ background:#141e2c;
+ border:1px solid #263448;
+ border-radius:14px;
+ padding:14px;
+ margin:10px 0;
+}
+
+.fx-row{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:8px;
+}
+
+.fx-grid{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;
+}
+
+.fx-muted{
+ color:#94a3b8;
+ font-size:12px;
+}
+
+.fx-green{color:#22c55e}
+.fx-full{width:100%}
+
+.fx-tabs{
+ display:flex;
+ overflow-x:auto;
+ gap:6px;
+ margin:12px 0;
+}
+
+#fxPanel .fx-tabs button{
+ background:#1e293b;
+ color:white;
+ white-space:nowrap;
+}
+
+.fx-pitch{
+ background:#124b30;
+ border:2px solid #ffffff80;
+ border-radius:10px;
+ overflow:hidden;
+ margin:12px 0;
+}
+
+.fx-pitch svg{
+ display:block;
+ width:100%;
+ height:auto;
+}
+`;
+
+document.head.appendChild(style);
+
+const panel=document.createElement("section");
+panel.id="fxPanel";
+panel.hidden=true;
+document.body.appendChild(panel);
+
+const fields=[
+ {
+ key:"mentality",
+ label:"Mentalite",
+ options:[
+ ["veryDefensive","Tres defensive"],
+ ["defensive","Defensive"],
+ ["balanced","Equilibree"],
+ ["attacking","Offensive"],
+ ["veryAttacking","Tres offensive"]
+ ]
+ },
+ {
+ key:"pressing",
+ label:"Pressing",
+ options:[
+ ["low","Faible"],
+ ["medium","Modere"],
+ ["high","Eleve"],
+ ["intense","Intense"]
+ ]
+ },
+ {
+ key:"block",
+ label:"Bloc defensif",
+ options:[
+ ["low","Bas"],
+ ["medium","Median"],
+ ["high","Haut"]
+ ]
+ },
+ {
+ key:"passing",
+ label:"Style de passes",
+ options:[
+ ["short","Courtes"],
+ ["mixed","Mixtes"],
+ ["long","Longues"]
+ ]
+ },
+ {
+ key:"marking",
+ label:"Marquage",
+ options:[
+ ["zonal","En zone"],
+ ["individual","Individuel"]
+ ]
+ },
+ {
+ key:"transition",
+ label:"Transitions",
+ options:[
+ ["balanced","Equilibrees"],
+ ["counter","Contre-attaque"],
+ ["possession","Conserver le ballon"]
+ ]
+ }
+];
+
+function header(title){
+ return `
+ <div class="fx-row">
+ <b class="fx-green">FOOTSIM PRO</b>
+ <button data-fx="close">Fermer</button>
+ </div>
+ <p class="fx-muted">
+ ALPHA 0.11 - TACTIQUES AVANCEES
+ </p>
+ <h1>${title}</h1>
+ <div class="fx-tabs">
+ <button data-fx="home">Accueil</button>
+ <button data-fx="team">Collectif</button>
+ <button data-fx="individual">Joueurs</button>
+ <button data-fx="leaders">Responsables</button>
+ <button data-fx="plans">Plans</button>
+ <button data-fx="history">Historique</button>
+ </div>`;
+}
+
+function labelFor(key){
+ let f=fields.find(x=>x.key===key);
+
+ if(!f)return data.settings[key];
+
+ let option=f.options.find(
+ x=>x[0]===data.settings[key]);
+
+ return option?option[1]:"Normal";
+}
+
+function selectField(f){
+ return `
+ <div class="fx-card">
+ <b>${f.label}</b>
+ <select data-setting="${f.key}">
+ ${f.options.map(o=>`
+ <option value="${o[0]}"
+ ${data.settings[f.key]===o[0]?
+ "selected":""}>${o[1]}</option>
+ `).join("")}
+ </select>
+ </div>`;
+}
+
+function rangeField(key,label,left,right){
+ return `
+ <div class="fx-card">
+ <div class="fx-row">
+ <b>${label}</b>
+ <b class="fx-green" id="fx-${key}">
+ ${data.settings[key]} %
+ </b>
+ </div>
+ <input type="range" min="0" max="100"
+ step="5" value="${data.settings[key]}"
+ data-setting="${key}">
+ <div class="fx-row fx-muted">
+ <span>${left}</span>
+ <span>${right}</span>
+ </div>
+ </div>`;
+}
+
+function pitch(){
+ let formation=String(
+ career.formation||"4-3-3");
+
+ let lines=formation.split("-")
+ .map(Number);
+
+ if(lines.some(n=>!Number.isInteger(n)||
+ n<1||n>5)||
+ lines.reduce((s,n)=>s+n,0)!==10){
+  lines=[4,3,3];
+ }
+
+ let positions=[{x:160,y:320,n:"GB"}];
+
+ let block=data.settings.block==="high"?20:
+ data.settings.block==="low"?-15:0;
+
+ let mentality={
+ veryDefensive:-24,
+ defensive:-12,
+ balanced:0,
+ attacking:12,
+ veryAttacking:24
+ }[data.settings.mentality]||0;
+
+ let spread=.65+data.settings.width*.007;
+
+ lines.forEach((count,row)=>{
+
+  let y=lines.length===1?150:
+  255-row*195/(lines.length-1);
+
+  for(let i=0;i<count;i++){
+
+   let x=count===1?160:
+   45+i*230/(count-1);
+
+   positions.push({
+    x:160+(x-160)*spread,
+    y:Math.max(30,Math.min(
+    290,y-block-mentality)),
+    n:row===0?"DEF":
+    row===lines.length-1?"ATT":"MIL"
+   });
+  }
+ });
+
+ return `
+ <div class="fx-pitch">
+ <svg viewBox="0 0 320 355">
+ <rect width="320" height="355"
+ fill="#124b30"/>
+ ${Array.from({length:8},(_,i)=>`
+ <rect x="0" y="${i*45}"
+ width="320" height="45"
+ fill="${i%2===0?
+ "#ffffff08":"#00000008"}"/>
+ `).join("")}
+ <g fill="none" stroke="#ffffff90"
+ stroke-width="1.5">
+ <rect x="15" y="12"
+ width="290" height="331"/>
+ <path d="M15 177.5 H305"/>
+ <circle cx="160" cy="177.5" r="38"/>
+ <rect x="85" y="12"
+ width="150" height="55"/>
+ <rect x="85" y="288"
+ width="150" height="55"/>
+ <rect x="125" y="12"
+ width="70" height="22"/>
+ <rect x="125" y="321"
+ width="70" height="22"/>
+ </g>
+ ${positions.map((p,i)=>`
+ <g transform="translate(${p.x},${p.y})">
+ <circle r="16"
+ fill="${i===0?"#facc15":"#22c55e"}"
+ stroke="white"/>
+ <text y="4" text-anchor="middle"
+ font-size="9" font-weight="bold"
+ fill="#07150c">${p.n}</text>
+ </g>`).join("")}
+ </svg>
+ </div>`;
+}
+
+function home(){
+ panel.innerHTML=header("Tableau tactique")+`
+ <div class="fx-card">
+ <h2>${esc(teams[career.club].name)}</h2>
+ <p class="fx-green">
+ Formation ${esc(career.formation)}
+ </p>
+ <p class="fx-muted">
+ La formation se modifie dans Carriere.
+ </p>
+ ${pitch()}
+ </div>
+ <div class="fx-grid">
+ ${fields.map(f=>`
+ <div class="fx-card">
+ <div class="fx-muted">${f.label}</div>
+ <h2 class="fx-green">
+ ${esc(labelFor(f.key))}
+ </h2>
+ </div>`).join("")}
+ </div>
+ <div class="fx-card">
+ <p>Largeur : ${data.settings.width} %</p>
+ <p>Rythme : ${data.settings.tempo} %</p>
+ <p>Piege du hors-jeu :
+ ${data.settings.offside?"Actif":"Inactif"}
+ </p>
+ <button class="fx-full" data-fx="team">
+ Modifier mes tactiques
+ </button>
+ </div>`;
+}
+
+function teamPage(){
+ panel.innerHTML=header("Consignes collectives")+`
+ <div id="fxPitchPreview">${pitch()}</div>
+ ${fields.map(selectField).join("")}
+ ${rangeField(
+ "width","Largeur du jeu","Axial","Large")}
+ ${rangeField(
+ "tempo","Rythme du jeu","Lent","Rapide")}
+ <div class="fx-card">
+ <label>
+ <input type="checkbox"
+ data-setting="offside"
+ ${data.settings.offside?"checked":""}>
+ Activer le piege du hors-jeu
+ </label>
+ </div>
+ <div class="fx-card">
+ <p class="fx-muted">
+ Un pressing intense et un rythme rapide
+ peuvent augmenter la fatigue.
+ Une tactique offensive peut laisser
+ davantage d'espaces a l'adversaire.
+ </p>
+ <button class="fx-full" data-fx="save">
+ Enregistrer la tactique
+ </button>
+ <button class="fx-full"
+ data-fx="reset">
+ Revenir aux reglages par defaut
+ </button>
+ </div>`;
+}
+
+function playerOptions(p){
+ if(p.role==="GB"){
+  return [
+   ["normal","Gardien classique"],
+   ["sweeper","Gardien libero"],
+   ["safe","Relances prudentes"]
+  ];
+ }
+
+ if(["DC","DD","DG"].includes(p.role)){
+  return [
+   ["normal","Equilibre"],
+   ["defend","Rester en defense"],
+   ["support","Soutenir le milieu"],
+   ["attack","Monter davantage"]
+  ];
+ }
+
+ if(["MC","MDC","MOC"].includes(p.role)){
+  return [
+   ["normal","Equilibre"],
+   ["defend","Proteger la defense"],
+   ["playmaker","Meneur de jeu"],
+   ["attack","Se projeter en attaque"]
+  ];
+ }
+
+ return [
+  ["normal","Equilibre"],
+  ["support","Participer au collectif"],
+  ["wide","Ecarter le jeu"],
+  ["attack","Attaquer la profondeur"]
+ ];
+}
+
+function individualPage(){
+ let players=management.squad.slice()
+ .sort((a,b)=>Number(b.starter)-
+ Number(a.starter));
+
+ panel.innerHTML=header("Consignes individuelles")+`
+ <div class="fx-card">
+ <p>Attribue un role a chaque joueur.</p>
+ <p class="fx-muted">
+ Les titulaires sont affiches en premier.
+ </p>
+ </div>
+ ${players.map(p=>`
+ <div class="fx-card">
+ <div class="fx-row">
+ <div>
+ <b>${esc(p.name)}</b>
+ <p class="fx-muted">
+ ${esc(p.role)} - ${p.rating.toFixed(1)}
+ </p>
+ </div>
+ <b class="fx-green">
+ ${p.starter?"Titulaire":"Remplacant"}
+ </b>
+ </div>
+ <select data-player="${esc(p.id)}">
+ ${playerOptions(p).map(o=>`
+ <option value="${o[0]}"
+ ${(data.settings.instructions[p.id]||
+ "normal")===o[0]?"selected":""}>
+ ${o[1]}
+ </option>`).join("")}
+ </select>
+ </div>`).join("")}
+ <button class="fx-full" data-fx="save">
+ Enregistrer les consignes
+ </button>`;
+}
+
+function leaderSelect(key,label){
+ return `
+ <div class="fx-card">
+ <b>${label}</b>
+ <select data-setting="${key}">
+ <option value="">Automatique</option>
+ ${management.squad.map(p=>`
+ <option value="${esc(p.id)}"
+ ${data.settings[key]===p.id?
+ "selected":""}>
+ ${esc(p.name)} - ${esc(p.role)}
+ ${p.starter?" (Titulaire)":""}
+ </option>`).join("")}
+ </select>
+ </div>`;
+}
+
+function leadersPage(){
+ panel.innerHTML=header("Responsables")+`
+ ${leaderSelect("captain","Capitaine")}
+ ${leaderSelect("penalty","Tireur de penalties")}
+ ${leaderSelect("freeKick","Coups francs")}
+ ${leaderSelect("corner","Corners")}
+ <div class="fx-card">
+ <p class="fx-muted">
+ Si un joueur designe est absent,
+ le moteur devra choisir un remplacant.
+ Les evenements individuels seront
+ approfondis en V0.12.
+ </p>
+ <button class="fx-full" data-fx="save">
+ Enregistrer les responsables
+ </button>
+ </div>`;
+}
+
+function plansPage(){
+ panel.innerHTML=header("Plans tactiques")+`
+ <div class="fx-card">
+ <h2>Nouveau plan</h2>
+ <p>${data.plans.length}/5 plans enregistres</p>
+ <input type="text" id="fxPlanName"
+ maxlength="30"
+ placeholder="Nom du plan tactique">
+ <button class="fx-full"
+ data-fx="createPlan"
+ ${data.plans.length>=5?"disabled":""}>
+ Enregistrer le plan actuel
+ </button>
+ </div>
+ ${data.plans.map(p=>`
+ <div class="fx-card">
+ <h2>${esc(p.name)}</h2>
+ <p class="fx-muted">
+ Saison ${p.season}
+ </p>
+ <p>Largeur : ${p.settings.width} %</p>
+ <p>Rythme : ${p.settings.tempo} %</p>
+ <button class="fx-full"
+ data-fx="loadPlan" data-id="${p.id}">
+ Activer ce plan
+ </button>
+ <button class="fx-full"
+ style="background:#ef4444;color:white"
+ data-fx="deletePlan" data-id="${p.id}">
+ Supprimer
+ </button>
+ </div>`).join("")}`;
+}
+
+function log(title){
+ data.history.unshift({
+ title:title,
+ season:career.season,
+ round:career.round
+ });
+
+ data.history=data.history.slice(0,100);
+ save();
+}
+
+function historyPage(){
+ panel.innerHTML=header("Historique tactique")+
+ (data.history.length?
+ data.history.map(h=>`
+ <div class="fx-card">
+ <p class="fx-muted">
+ Saison ${h.season} - Journee ${h.round}
+ </p>
+ <b>${esc(h.title)}</b>
+ </div>`).join(""):
+ '<div class="fx-card">Aucun historique.</div>');
+}
+
+function openTactics(){
+ if(!sync()){
+  alert("Ouvre Gestion dans ta carriere puis reessaie.");
+  return;
+ }
+
+ panel.hidden=false;
+ home();
+}
+
+function updateSetting(e){
+ let el=e.target;
+ let key=el.dataset.setting;
+
+ if(!key)return;
+
+ if(key==="offside"){
+  data.settings[key]=el.checked;
+ }else if(key==="width"||key==="tempo"){
+  data.settings[key]=Number(el.value);
+
+  let value=document.getElementById(
+  "fx-"+key);
+
+  if(value){
+   value.textContent=el.value+" %";
+  }
+ }else{
+  data.settings[key]=el.value;
+ }
+
+ save();
+
+ let preview=document.getElementById(
+ "fxPitchPreview");
+
+ if(preview)preview.innerHTML=pitch();
+}
+
+panel.addEventListener("input",e=>{
+ if(e.target.type==="range"){
+  updateSetting(e);
+ }
+});
+
+panel.addEventListener("change",e=>{
+
+ if(e.target.dataset.setting){
+  updateSetting(e);
+ }
+
+ if(e.target.dataset.player){
+
+  data.settings.instructions[
+  e.target.dataset.player]=e.target.value;
+
+  save();
+ }
+});
+
+panel.addEventListener("click",e=>{
+ let b=e.target.closest("[data-fx]");
+
+ if(!b)return;
+
+ let act=b.dataset.fx;
+
+ if(act==="close"){
+  panel.hidden=true;
+  return;
+ }
+
+ if(!sync())return;
+
+ if(act==="home")home();
+ if(act==="team")teamPage();
+ if(act==="individual")individualPage();
+ if(act==="leaders")leadersPage();
+ if(act==="plans")plansPage();
+ if(act==="history")historyPage();
+
+ if(act==="save"){
+  log("Consignes tactiques enregistrees");
+  alert("Tactique sauvegardee !");
+  home();
+ }
+
+ if(act==="reset"){
+  if(!confirm(
+  "Reinitialiser les consignes tactiques ?"
+  ))return;
+
+  data.settings=defaults();
+
+  log("Tactique reinitialisee");
+  teamPage();
+ }
+
+ if(act==="createPlan"){
+  let input=document.getElementById(
+  "fxPlanName");
+
+  let name=input.value.trim();
+
+  if(!name){
+   alert("Indique un nom pour ton plan.");
+   return;
+  }
+
+  if(data.plans.length>=5)return;
+
+  data.plans.push({
+   id:"plan-"+Date.now(),
+   name:name,
+   season:career.season,
+   settings:JSON.parse(
+   JSON.stringify(data.settings))
+  });
+
+  log("Plan enregistre : "+name);
+  plansPage();
+ }
+
+ if(act==="loadPlan"){
+  let p=data.plans.find(
+  x=>x.id===b.dataset.id);
+
+  if(!p)return;
+
+  if(!confirm(
+  "Activer le plan "+p.name+" ?"
+  ))return;
+
+  data.settings=JSON.parse(
+  JSON.stringify(p.settings));
+
+  log("Plan active : "+p.name);
+  sync();
+  home();
+ }
+
+ if(act==="deletePlan"){
+  if(!confirm("Supprimer ce plan ?"))return;
+
+  data.plans=data.plans.filter(
+  x=>x.id!==b.dataset.id);
+
+  save();
+  plansPage();
+ }
+});
+
+/* AJOUT AU MENU DU MANAGER */
+
+const menu=document.getElementById("fsmMenu");
+
+if(menu){
+
+ const observer=new MutationObserver(()=>{
+
+  let grid=menu.querySelector(".fs10-grid");
+
+  if(!grid||
+  document.getElementById("fxMenuButton")){
+   return;
+  }
+
+  let button=document.createElement("button");
+
+  button.id="fxMenuButton";
+  button.className="fs10-module";
+
+  button.innerHTML=`
+  <div style="font-size:30px">📋</div>
+  <div style="margin-top:8px">Tactiques</div>
+  <small class="fs10-green">NOUVEAU</small>`;
+
+  button.addEventListener("click",()=>{
+   menu.hidden=true;
+   openTactics();
+  });
+
+  grid.appendChild(button);
+
+  menu.querySelectorAll("p").forEach(p=>{
+   if(p.textContent.trim()==="ALPHA 0.10"){
+    p.textContent="ALPHA 0.11";
+   }
+  });
+ });
+
+ observer.observe(menu,{
+  childList:true,
+  subtree:true
+ });
+}
+
+document.querySelectorAll(".badge").forEach(el=>{
+ if(/ALPHA\s*0\.10/i.test(el.textContent)){
+  el.textContent="ALPHA 0.11";
+ }
+});
+
+document.title="FootSim Pro - Alpha 0.11";
 
 })();
 </script>
