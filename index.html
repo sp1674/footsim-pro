@@ -3467,6 +3467,9 @@ function sync(){
  if(board.season<career.season){
   board.season=career.season;
   board.round=0;
+board.baseWins=0;
+board.baseDraws=0;
+board.baseLosses=0;
   board.revenue=0;
   board.ticketRevenue=0;
   board.sponsorRevenue=0;
@@ -3520,38 +3523,31 @@ function settle(){
 
  if(!row)return false;
 
- if(board.baseWins===undefined){
-  board.baseWins=Math.max(0,
-  row.v-(board.wins||0));
-  board.baseDraws=Math.max(0,
-  row.n-(board.draws||0));
-  board.baseLosses=Math.max(0,
-  row.d-(board.losses||0));
 
-  if(board.round===0){
-   board.baseWins=0;
-   board.baseDraws=0;
-   board.baseLosses=0;
-  }
- }
+let wins=0;
+let draws=0;
+let losses=0;
 
- let wins=Math.max(0,
- row.v-board.baseWins-board.wins);
+for(let r=board.round;r<career.round;r++){
+ let day=career.results[r];
 
- let draws=Math.max(0,
- row.n-board.baseDraws-board.draws);
+ if(!Array.isArray(day))return false;
 
- let losses=Math.max(0,
- row.d-board.baseLosses-board.losses);
+ let match=day.find(g=>
+ g.home===career.club||
+ g.away===career.club);
 
- if(wins+draws+losses!==elapsed){
-  board.baseWins=row.v-board.wins;
-  board.baseDraws=row.n-board.draws;
-  board.baseLosses=row.d-board.losses;
-  wins=0;
-  draws=0;
-  losses=0;
- }
+ if(!match)continue;
+
+ let home=match.home===career.club;
+ let scored=home?match.g1:match.g2;
+ let conceded=home?match.g2:match.g1;
+
+ if(scored>conceded)wins++;
+ else if(scored===conceded)draws++;
+ else losses++;
+}
+
 
  board.wins+=wins;
  board.draws+=draws;
